@@ -63,7 +63,7 @@ final class DemoMap {
         for (int[] h : HOOKS) {
             set(world, cx + h[0], floor + 1, cz + h[1], Material.STRIPPED_DARK_OAK_LOG);
             set(world, cx + h[0], floor + 2, cz + h[1], Material.STRIPPED_DARK_OAK_LOG);
-            set(world, cx + h[0], floor + 4, cz + h[1], Material.CHAIN);
+            set(world, cx + h[0], floor + 4, cz + h[1], Material.IRON_BARS);
             arena.add(Arena.Kind.HOOK, new Location(world, cx + h[0], floor + 2, cz + h[1]));
         }
 
