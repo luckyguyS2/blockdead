@@ -46,13 +46,14 @@ final class BdCommand implements TabExecutor {
             help(sender);
             return;
         }
-        // 1단계의 명령어는 모두 관리용이다.
-        if (!sender.hasPermission(Messenger.ADMIN)) {
+        String sub = args[0].toLowerCase(java.util.Locale.ROOT);
+        plugin.errors().event(sender.getName() + " 명령어: /bd " + String.join(" ", args));
+        // 로더 명령어는 관리용이다. 나머지는 게임 모듈이 권한을 확인한다.
+        if (ADMIN_COMMANDS.contains(sub) && !sender.hasPermission(Messenger.ADMIN)) {
             messenger.warn(sender, "OP 만 사용할 수 있습니다.");
             return;
         }
-        plugin.errors().event(sender.getName() + " 명령어: /bd " + String.join(" ", args));
-        switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
+        switch (sub) {
             case "update" -> updater.update(sender, args.length > 1 && args[1].equalsIgnoreCase("now"));
             case "rollback" -> updater.rollback(sender);
             case "reload" -> reload(sender);
@@ -76,6 +77,11 @@ final class BdCommand implements TabExecutor {
 
     private void help(CommandSender sender) {
         messenger.info(sender, "블록 데드 (게임 " + modules.version() + ")");
+        sender.sendMessage(Component.text()
+                .append(messenger.runButton("참가", "/bd join"))
+                .append(Component.space())
+                .append(messenger.runButton("나가기", "/bd leave"))
+                .build());
         if (!sender.hasPermission(Messenger.ADMIN)) {
             return;
         }
@@ -147,17 +153,21 @@ final class BdCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!sender.hasPermission(Messenger.ADMIN)) {
-            return List.of();
-        }
+        boolean admin = sender.hasPermission(Messenger.ADMIN);
+        GameModule module = modules.module();
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            options.addAll(ADMIN_COMMANDS);
-            GameModule module = modules.module();
-            if (module != null) {
-                options.addAll(module.subcommands());
+            if (admin) {
+                options.addAll(ADMIN_COMMANDS);
             }
-        } else if (args.length == 2) {
+            if (module != null) {
+                options.addAll(module.complete(sender, args));
+            }
+        } else if (!ADMIN_COMMANDS.contains(args[0])) {
+            if (module != null) {
+                options.addAll(module.complete(sender, args));
+            }
+        } else if (admin && args.length == 2) {
             switch (args[0]) {
                 case "update" -> options.add("now");
                 case "debug" -> options.addAll(List.of("on", "off"));

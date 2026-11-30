@@ -1,0 +1,27 @@
+# 고친 뒤 게임에서 /bd reload (진행 중인 경기는 다음 경기부터 적용)
+generator:
+  repair-seconds: 90          # 혼자 고칠 때 걸리는 시간
+  kick-seconds: 1.8           # 살인마가 우클릭을 유지해 부수는 시간
+  kick-percent: 5             # 부술 때 즉시 줄어드는 양(%)
+  regression-per-second: 0.25 # 부순 뒤 초당 줄어드는 양(초 단위 진행도)
+  extra-spawned: 3            # 생성 수 = 생존자 수 + 이 값
+  extra-required: 1           # 수리 목표 = 생존자 수 + 이 값
+
+survivor:
+  heal-seconds: 16    # 치료, 빈사에서 일으키기
+  bleed-seconds: 240  # 빈사 상태로 버틸 수 있는 시간
+  wiggle-presses: 25  # 업혔을 때 웅크리기를 이만큼 눌러 탈출
+  third-person: true  # false 면 생존자도 F5 3인칭 막기 (살인마는 항상 막음)
+
+hook:
+  phase-seconds: 70  # 갈고리 단계 하나의 시간
+  rescue-seconds: 1  # 구출할 때 우클릭을 유지하는 시간
+
+exit:
+  open-seconds: 20      # 탈출구 여는 시간
+  collapse-seconds: 120 # 탈출구가 열린 뒤 남은 시간
+  escape-radius: 4      # 열린 탈출구 레버에서 이 거리 안에 들어가면 탈출
+
+killer:
+  speed: 1.15        # 생존자 대비 이동 속도
+  hit-cooldown: 2.7  # 공격이 맞은 뒤 다시 때릴 수 있을 때까지(초), 그동안 느려짐

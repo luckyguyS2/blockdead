@@ -6,25 +6,56 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDismountEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 
-/** 게임 모듈의 시작점. 1단계는 업데이트와 오류 로그를 시험하는 최소 기능만 있다. */
+/** 게임 모듈의 시작점. 명령어와 이벤트를 받아 경기(Match)로 넘긴다. */
 public final class BlockDeadGame implements GameModule, Listener {
+
+    private static final String ADMIN = "blockdead.admin";
 
     private ModuleContext context;
     private YamlConfiguration messages = new YamlConfiguration();
+    private Settings settings;
+    private ArenaStore arenas;
+    private final Set<UUID> queue = new LinkedHashSet<>();
+    private final Map<String, String> editing = new HashMap<>();
+    private Match match;
 
     @Override
     public void enable(ModuleContext context) throws Exception {
         this.context = context;
+        this.arenas = new ArenaStore(context.dataFolder());
         reload();
         context.listen(this);
         context.event("게임 모듈 켜짐");
@@ -32,67 +63,455 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @Override
     public void disable() {
+        if (match != null) {
+            match.stop("업데이트로 경기를 중단했습니다");
+        }
         context.event("게임 모듈 꺼짐");
     }
 
     @Override
     public void reload() throws IOException, InvalidConfigurationException {
-        Path file = context.dataFolder().resolve("messages.yml");
+        messages = loadYaml("messages.yml");
+        settings = Settings.from(loadYaml("game.yml"));
+        arenas.load();
+    }
+
+    private YamlConfiguration loadYaml(String name) throws IOException, InvalidConfigurationException {
+        Path file = context.dataFolder().resolve(name);
         if (Files.notExists(file)) {
             Files.createDirectories(file.getParent());
-            try (InputStream defaults =
-                    BlockDeadGame.class.getClassLoader().getResourceAsStream("messages.yml")) {
+            try (InputStream defaults = BlockDeadGame.class.getClassLoader().getResourceAsStream(name)) {
                 if (defaults == null) {
-                    throw new IOException("기본 messages.yml 이 없습니다.");
+                    throw new IOException("기본 " + name + " 이 없습니다.");
                 }
                 Files.copy(defaults, file);
             }
         }
-        YamlConfiguration loaded = new YamlConfiguration();
-        loaded.load(file.toFile());
-        messages = loaded;
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.load(file.toFile());
+        return yaml;
     }
+
+    @Override
+    public boolean isMatchRunning() {
+        return match != null;
+    }
+
+    // ------------------------------------------------------------------ 이벤트
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        Match.cleanLeftovers(event.getPlayer(), context.plugin());
         String welcome = messages.getString("welcome", "");
         if (!welcome.isBlank()) {
             event.getPlayer().sendMessage(Component.text(welcome, NamedTextColor.GOLD));
         }
     }
 
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        queue.remove(event.getPlayer().getUniqueId());
+        if (match != null) {
+            match.onQuit(event.getPlayer());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDamage(EntityDamageEvent event) {
+        if (match != null) {
+            match.onDamage(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onInteract(PlayerInteractEvent event) {
+        if (match != null) {
+            match.onInteractBlock(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onInteractEntity(PlayerInteractEntityEvent event) {
+        if (match != null) {
+            match.onInteractEntity(event);
+        }
+    }
+
+    @EventHandler
+    public void onSneak(PlayerToggleSneakEvent event) {
+        if (match != null && event.isSneaking()) {
+            match.onSneak(event.getPlayer());
+        }
+    }
+
+    @EventHandler
+    public void onDismount(EntityDismountEvent event) {
+        if (match != null) {
+            match.onDismount(event);
+        }
+    }
+
+    @EventHandler
+    public void onFood(FoodLevelChangeEvent event) {
+        if (match != null && match.involves(event.getEntity().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    // ------------------------------------------------------------------ 명령어
+
     @Override
-    public boolean command(CommandSender sender, String[] args) {
-        switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
-            case "hello" -> {
-                sender.sendMessage(Component.text(
-                        messages.getString("hello", "안녕하세요"), NamedTextColor.GOLD));
-                return true;
-            }
-            case "testerror" -> {
-                context.event("시험용 오류를 냅니다");
-                if (args.length > 1 && args[1].equalsIgnoreCase("task")) {
-                    context.runLater(() -> {
-                        throw new IllegalStateException("시험용 오류 (예약 작업)");
-                    }, 20L);
-                    sender.sendMessage(Component.text("1초 뒤 오류가 납니다.", NamedTextColor.GRAY));
+    public boolean command(CommandSender sender, String[] args) throws Exception {
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "join" -> join(sender);
+            case "leave" -> leave(sender);
+            case "hello" -> say(sender, messages.getString("hello", "안녕하세요"), NamedTextColor.GOLD);
+            case "testerror", "arena", "start", "stop", "check" -> {
+                if (!sender.hasPermission(ADMIN)) {
+                    say(sender, "OP 만 사용할 수 있습니다.", NamedTextColor.RED);
                     return true;
                 }
-                throw new IllegalStateException("시험용 오류 (명령어)");
+                switch (sub) {
+                    case "testerror" -> testError(sender, args);
+                    case "arena" -> arena(sender, args);
+                    case "start" -> start(sender, args);
+                    case "stop" -> stop(sender);
+                    default -> check(sender, args);
+                }
             }
             default -> {
                 return false;
             }
         }
+        return true;
     }
 
-    @Override
-    public List<String> subcommands() {
-        return List.of("hello", "testerror");
+    private void join(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
+            return;
+        }
+        if (match != null) {
+            say(sender, "경기가 진행 중입니다. 끝난 뒤에 참가하세요.", NamedTextColor.RED);
+            return;
+        }
+        queue.add(player.getUniqueId());
+        announce(player.getName() + " 님이 참가했습니다 (" + queueSize() + "명)");
     }
 
+    private void leave(CommandSender sender) {
+        if (sender instanceof Player player && queue.remove(player.getUniqueId())) {
+            announce(player.getName() + " 님이 참가를 취소했습니다 (" + queueSize() + "명)");
+        } else {
+            say(sender, "참가 중이 아닙니다.", NamedTextColor.GRAY);
+        }
+    }
+
+    private void start(CommandSender sender, String[] args) {
+        if (match != null) {
+            say(sender, "이미 경기 중입니다. /bd stop 으로 끝낼 수 있습니다.", NamedTextColor.RED);
+            return;
+        }
+        if (args.length < 2) {
+            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test]", NamedTextColor.GRAY);
+            return;
+        }
+        Arena arena = arenas.get(args[1]);
+        if (arena == null) {
+            say(sender, "그런 맵이 없습니다. /bd arena list", NamedTextColor.RED);
+            return;
+        }
+        List<String> problems = arena.problems();
+        if (!problems.isEmpty()) {
+            say(sender, "맵 준비가 덜 됐습니다:", NamedTextColor.RED);
+            problems.forEach(p -> say(sender, "- " + p, NamedTextColor.GRAY));
+            return;
+        }
+        if (queue.isEmpty() && sender instanceof Player player) {
+            queue.add(player.getUniqueId());
+        }
+        List<Player> players = new ArrayList<>();
+        for (UUID id : queue) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                players.add(p);
+            }
+        }
+        String option = args.length > 2 ? args[2] : null;
+        boolean test = "test".equalsIgnoreCase(option);
+        Player killer = null;
+        if (!test) {
+            if (option != null) {
+                killer = Bukkit.getPlayerExact(option);
+                if (killer == null) {
+                    say(sender, option + " 님이 접속해 있지 않습니다.", NamedTextColor.RED);
+                    return;
+                }
+                if (!players.contains(killer)) {
+                    players.add(killer);
+                }
+            } else if (players.size() >= 2) {
+                killer = players.get(ThreadLocalRandom.current().nextInt(players.size()));
+            } else {
+                say(sender, "2명 이상이 /bd join 해야 합니다. 혼자 시험하려면 /bd start "
+                        + arena.name + " test", NamedTextColor.RED);
+                return;
+            }
+        }
+        List<Player> survivorPlayers = new ArrayList<>(players);
+        survivorPlayers.remove(killer);
+        if (survivorPlayers.isEmpty()) {
+            say(sender, "생존자가 없습니다.", NamedTextColor.RED);
+            return;
+        }
+        int need = Match.requiredFor(settings, survivorPlayers.size());
+        if (arena.count(Arena.Kind.GENERATOR) < need) {
+            say(sender, "생존자 " + survivorPlayers.size() + "명이면 발전기가 " + need
+                    + "곳 이상 필요합니다 (지금 " + arena.count(Arena.Kind.GENERATOR) + "곳)", NamedTextColor.RED);
+            return;
+        }
+        Match created = new Match(context, settings, arena, survivorPlayers, killer, () -> match = null);
+        match = created;
+        queue.clear();
+        try {
+            created.begin();
+        } catch (RuntimeException error) {
+            created.stop("시작 중 오류");
+            throw error;
+        }
+    }
+
+    private void stop(CommandSender sender) {
+        if (match == null) {
+            say(sender, "진행 중인 경기가 없습니다.", NamedTextColor.GRAY);
+            return;
+        }
+        match.stop("관리자가 중단했습니다");
+    }
+
+    private void check(CommandSender sender, String[] args) {
+        Arena arena = arenas.get(args.length > 1 ? args[1] : editing.get(sender.getName()));
+        if (arena == null) {
+            say(sender, "사용법: /bd check 맵이름", NamedTextColor.GRAY);
+            return;
+        }
+        info(sender, arena);
+        List<String> problems = arena.problems();
+        if (problems.isEmpty()) {
+            say(sender, "준비 완료. 생존자 4명이면 발전기 " + Match.requiredFor(settings, 4)
+                    + "곳 이상이 필요합니다.", NamedTextColor.GREEN);
+        } else {
+            problems.forEach(p -> say(sender, "- " + p, NamedTextColor.RED));
+        }
+    }
+
+    // ------------------------------------------------------------------ 맵 설치
+
+    private void arena(CommandSender sender, String[] args) throws IOException {
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "help";
+        switch (action) {
+            case "create" -> {
+                if (!(sender instanceof Player player) || args.length < 3) {
+                    say(sender, "게임 안에서: /bd arena create 맵이름", NamedTextColor.GRAY);
+                    return;
+                }
+                String name = args[2].toLowerCase(Locale.ROOT);
+                if (!Arena.validName(name)) {
+                    say(sender, "맵 이름은 영어 소문자, 숫자, _ 와 - 만 씁니다.", NamedTextColor.RED);
+                    return;
+                }
+                if (arenas.get(name) != null) {
+                    say(sender, "이미 있는 이름입니다. /bd arena select " + name, NamedTextColor.RED);
+                    return;
+                }
+                arenas.save(new Arena(name, player.getWorld().getName()));
+                editing.put(sender.getName(), name);
+                say(sender, "맵 " + name + " 을 만들었습니다. 이제 /bd arena add 로 위치를 등록하세요.",
+                        NamedTextColor.GREEN);
+                arenaHelp(sender);
+            }
+            case "select" -> {
+                Arena arena = arenas.get(args.length > 2 ? args[2] : null);
+                if (arena == null) {
+                    say(sender, "그런 맵이 없습니다.", NamedTextColor.RED);
+                    return;
+                }
+                editing.put(sender.getName(), arena.name);
+                say(sender, "편집할 맵: " + arena.name, NamedTextColor.GREEN);
+            }
+            case "add" -> add(sender, args);
+            case "remove" -> remove(sender);
+            case "info" -> {
+                Arena arena = arenas.get(args.length > 2 ? args[2] : editing.get(sender.getName()));
+                if (arena == null) {
+                    say(sender, "사용법: /bd arena info 맵이름", NamedTextColor.GRAY);
+                } else {
+                    info(sender, arena);
+                }
+            }
+            case "show" -> show(sender);
+            case "list" -> say(sender, "맵: " + (arenas.names().isEmpty() ? "없음"
+                    : String.join(", ", arenas.names())), NamedTextColor.WHITE);
+            default -> arenaHelp(sender);
+        }
+    }
+
+    private void arenaHelp(CommandSender sender) {
+        say(sender, "/bd arena add gen|hook|gate : 바라보는 블록을 발전기, 갈고리, 탈출구 레버로 등록",
+                NamedTextColor.GRAY);
+        say(sender, "/bd arena add killer|survivor|lobby : 서 있는 자리를 시작 위치나 끝난 뒤 위치로 등록",
+                NamedTextColor.GRAY);
+        say(sender, "/bd arena remove : 가장 가까운 등록 위치 지우기 / show : 30초간 표시 / info : 개수",
+                NamedTextColor.GRAY);
+    }
+
+    private void add(CommandSender sender, String[] args) throws IOException {
+        Arena arena = editingArena(sender);
+        if (arena == null || !(sender instanceof Player player)) {
+            return;
+        }
+        Arena.Kind kind = Arena.Kind.of(args.length > 2 ? args[2] : "");
+        if (kind == null) {
+            say(sender, "종류: gen, hook, gate, killer, survivor, lobby", NamedTextColor.RED);
+            return;
+        }
+        Location at;
+        if (kind.block) {
+            Block block = player.getTargetBlockExact(6);
+            if (block == null) {
+                say(sender, "6칸 안의 블록을 바라보고 입력하세요.", NamedTextColor.RED);
+                return;
+            }
+            at = block.getLocation();
+        } else {
+            at = player.getLocation();
+        }
+        String failure = arena.add(kind, at);
+        if (failure != null) {
+            say(sender, failure, NamedTextColor.RED);
+            return;
+        }
+        arenas.save(arena);
+        say(sender, kind.label + " 등록 (" + arena.count(kind) + "개)", NamedTextColor.GREEN);
+    }
+
+    private void remove(CommandSender sender) throws IOException {
+        Arena arena = editingArena(sender);
+        if (arena == null || !(sender instanceof Player player)) {
+            return;
+        }
+        Block target = player.getTargetBlockExact(6);
+        Location at = target != null ? target.getLocation().add(0.5, 0.5, 0.5) : player.getLocation();
+        String removed = arena.removeNearest(at, 3);
+        if (removed == null && target != null) {
+            removed = arena.removeNearest(player.getLocation(), 3);
+        }
+        if (removed == null) {
+            say(sender, "3칸 안에 등록된 위치가 없습니다.", NamedTextColor.RED);
+            return;
+        }
+        arenas.save(arena);
+        say(sender, removed + " 하나를 지웠습니다.", NamedTextColor.YELLOW);
+    }
+
+    private void show(CommandSender sender) {
+        Arena arena = editingArena(sender);
+        if (arena == null || arena.world() == null) {
+            return;
+        }
+        int shown = 0;
+        for (Arena.Kind kind : Arena.Kind.values()) {
+            List<Location> list = arena.locations(kind);
+            for (int i = 0; i < list.size(); i++) {
+                Location at = kind.block ? list.get(i).clone().add(0.5, 1.6, 0.5) : list.get(i).clone().add(0, 2.2, 0);
+                String name = kind.label + " " + (i + 1);
+                TextDisplay display = context.track(arena.world().spawn(at, TextDisplay.class, d -> {
+                    d.setBillboard(Display.Billboard.CENTER);
+                    d.setSeeThrough(true);
+                    d.text(Component.text(name, NamedTextColor.AQUA));
+                }));
+                context.runLater(display::remove, 600L);
+                shown++;
+            }
+        }
+        say(sender, shown + "곳을 30초 동안 표시합니다.", NamedTextColor.GREEN);
+    }
+
+    private void info(CommandSender sender, Arena arena) {
+        StringBuilder line = new StringBuilder("맵 " + arena.name + " (" + arena.worldName + "): ");
+        for (Arena.Kind kind : Arena.Kind.values()) {
+            line.append(kind.label).append(' ').append(arena.count(kind)).append("  ");
+        }
+        say(sender, line.toString().trim(), NamedTextColor.WHITE);
+    }
+
+    private Arena editingArena(CommandSender sender) {
+        Arena arena = arenas.get(editing.get(sender.getName()));
+        if (arena == null) {
+            say(sender, "먼저 /bd arena create 이름 또는 /bd arena select 이름", NamedTextColor.RED);
+        }
+        return arena;
+    }
+
+    private void testError(CommandSender sender, String[] args) {
+        context.event("시험용 오류를 냅니다");
+        if (args.length > 1 && args[1].equalsIgnoreCase("task")) {
+            context.runLater(() -> {
+                throw new IllegalStateException("시험용 오류 (예약 작업)");
+            }, 20L);
+            say(sender, "1초 뒤 오류가 납니다.", NamedTextColor.GRAY);
+            return;
+        }
+        throw new IllegalStateException("시험용 오류 (명령어)");
+    }
+
+    // ------------------------------------------------------------------ 자동완성과 도우미
+
     @Override
-    public boolean isMatchRunning() {
-        return false;
+    public List<String> complete(CommandSender sender, String[] args) {
+        boolean admin = sender.hasPermission(ADMIN);
+        List<String> options = new ArrayList<>();
+        if (args.length == 1) {
+            options.addAll(List.of("join", "leave", "hello"));
+            if (admin) {
+                options.addAll(List.of("arena", "start", "stop", "check", "testerror"));
+            }
+        } else if (admin) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (args.length == 2 && sub.equals("arena")) {
+                options.addAll(List.of("create", "select", "add", "remove", "info", "show", "list"));
+            } else if (args.length == 2 && (sub.equals("start") || sub.equals("check"))) {
+                options.addAll(arenas.names());
+            } else if (args.length == 2 && sub.equals("testerror")) {
+                options.add("task");
+            } else if (args.length == 3 && sub.equals("arena")) {
+                String action = args[1].toLowerCase(Locale.ROOT);
+                if (action.equals("add")) {
+                    Arrays.stream(Arena.Kind.values()).forEach(k -> options.add(k.id));
+                } else if (action.equals("select") || action.equals("info")) {
+                    options.addAll(arenas.names());
+                }
+            } else if (args.length == 3 && sub.equals("start")) {
+                options.add("test");
+                Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
+            }
+        }
+        String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
+        return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(typed)).toList();
+    }
+
+    private long queueSize() {
+        return queue.stream().filter(id -> Bukkit.getPlayer(id) != null).count();
+    }
+
+    private void announce(String text) {
+        Component line = Component.text("[BD] ", NamedTextColor.DARK_RED)
+                .append(Component.text(text, NamedTextColor.YELLOW));
+        Bukkit.getOnlinePlayers().forEach(p -> p.sendMessage(line));
+    }
+
+    private static void say(CommandSender sender, String text, NamedTextColor color) {
+        sender.sendMessage(Component.text("[BD] ", NamedTextColor.DARK_RED).append(Component.text(text, color)));
     }
 }
