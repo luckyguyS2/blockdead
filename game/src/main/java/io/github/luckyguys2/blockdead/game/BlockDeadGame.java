@@ -351,13 +351,51 @@ public final class BlockDeadGame implements GameModule, Listener {
                 }
             }
             case "show" -> show(sender);
+            case "demo" -> demo(sender, args);
             case "list" -> say(sender, "맵: " + (arenas.names().isEmpty() ? "없음"
                     : String.join(", ", arenas.names())), NamedTextColor.WHITE);
             default -> arenaHelp(sender);
         }
     }
 
+    private void demo(CommandSender sender, String[] args) throws IOException {
+        if (!(sender instanceof Player player)) {
+            say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
+            return;
+        }
+        String name = args.length > 2 ? args[2].toLowerCase(Locale.ROOT) : "demo";
+        if (!Arena.validName(name)) {
+            say(sender, "맵 이름은 영어 소문자, 숫자, _ 와 - 만 씁니다.", NamedTextColor.RED);
+            return;
+        }
+        if (arenas.get(name) != null) {
+            say(sender, "이미 있는 이름입니다. 다른 이름을 쓰세요: /bd arena demo 새이름", NamedTextColor.RED);
+            return;
+        }
+        if (match != null) {
+            say(sender, "경기 중에는 지을 수 없습니다.", NamedTextColor.RED);
+            return;
+        }
+        if (args.length < 4 || !args[3].equalsIgnoreCase("confirm")) {
+            int size = DemoMap.RADIUS * 2 + 1;
+            say(sender, "지금 서 있는 자리를 가운데로 " + size + "x" + size + "칸, 높이 " + DemoMap.HEIGHT
+                    + "칸을 지우고 시험용 맵을 짓습니다. 되돌릴 수 없으니 빈 평지에서 하세요.", NamedTextColor.YELLOW);
+            player.sendMessage(Component.text("[BD] ", NamedTextColor.DARK_RED)
+                    .append(Component.text("[여기에 짓기]", NamedTextColor.AQUA)
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand(
+                                    "/bd arena demo " + name + " confirm"))));
+            return;
+        }
+        Arena arena = DemoMap.build(player.getLocation(), name);
+        arenas.save(arena);
+        editing.put(sender.getName(), name);
+        context.event("시험용 맵 생성: " + name);
+        info(sender, arena);
+        say(sender, "다 지었습니다. 혼자 시험: /bd start " + name + " test", NamedTextColor.GREEN);
+    }
+
     private void arenaHelp(CommandSender sender) {
+        say(sender, "/bd arena demo : 이 자리에 시험용 맵을 자동으로 짓고 등록", NamedTextColor.GRAY);
         say(sender, "/bd arena add gen|hook|gate : 바라보는 블록을 발전기, 갈고리, 탈출구 레버로 등록",
                 NamedTextColor.GRAY);
         say(sender, "/bd arena add killer|survivor|lobby : 서 있는 자리를 시작 위치나 끝난 뒤 위치로 등록",
@@ -480,7 +518,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         } else if (admin) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2 && sub.equals("arena")) {
-                options.addAll(List.of("create", "select", "add", "remove", "info", "show", "list"));
+                options.addAll(List.of("demo", "create", "select", "add", "remove", "info", "show", "list"));
             } else if (args.length == 2 && (sub.equals("start") || sub.equals("check"))) {
                 options.addAll(arenas.names());
             } else if (args.length == 2 && sub.equals("testerror")) {
