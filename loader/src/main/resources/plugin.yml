@@ -1,0 +1,16 @@
+name: BlockDead
+version: '${version}'
+main: io.github.luckyguys2.blockdead.loader.BlockDeadPlugin
+api-version: '26.3'
+description: 마인크래프트 비대칭 생존 게임
+author: luckyguyS2
+
+commands:
+  bd:
+    description: 블록 데드 명령어
+    usage: /bd
+
+permissions:
+  blockdead.admin:
+    description: 업데이트와 오류 로그 등 관리 기능
+    default: op
