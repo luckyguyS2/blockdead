@@ -394,12 +394,13 @@ public final class BlockDeadGame implements GameModule, Listener {
                 start(sender, new String[] {"start", "rustyard", "bots", "2"});
                 Match running = match;
                 if (running != null) {
+                    context.runLater(running::logBots, 60L);
                     context.runLater(() -> {
                         running.logBots();
                         if (match == running) {
                             running.stop("봇 테스트 끝");
                         }
-                    }, 60L);
+                    }, 400L);
                 }
             }
             case "testerror", "arena", "start", "stop", "check" -> {
