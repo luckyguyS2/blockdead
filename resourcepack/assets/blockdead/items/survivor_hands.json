@@ -14,33 +14,152 @@
      "on_true": {
       "type": "minecraft:range_dispatch",
       "property": "minecraft:use_cycle",
-      "period": 12,
+      "period": 20,
       "entries": [
        {
-        "threshold": 0,
+        "threshold": 0.0,
         "model": {
          "type": "minecraft:model",
-         "model": "blockdead:item/hands_work_a"
+         "model": "blockdead:item/hands_work_00"
+        }
+       },
+       {
+        "threshold": 1.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_01"
+        }
+       },
+       {
+        "threshold": 2.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_02"
+        }
+       },
+       {
+        "threshold": 3.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_03"
         }
        },
        {
         "threshold": 4.0,
         "model": {
          "type": "minecraft:model",
-         "model": "blockdead:item/hands_work_b"
+         "model": "blockdead:item/hands_work_04"
+        }
+       },
+       {
+        "threshold": 5.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_05"
+        }
+       },
+       {
+        "threshold": 6.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_06"
+        }
+       },
+       {
+        "threshold": 7.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_07"
         }
        },
        {
         "threshold": 8.0,
         "model": {
          "type": "minecraft:model",
-         "model": "blockdead:item/hands_work_c"
+         "model": "blockdead:item/hands_work_08"
+        }
+       },
+       {
+        "threshold": 9.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_09"
+        }
+       },
+       {
+        "threshold": 10.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_10"
+        }
+       },
+       {
+        "threshold": 11.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_11"
+        }
+       },
+       {
+        "threshold": 12.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_12"
+        }
+       },
+       {
+        "threshold": 13.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_13"
+        }
+       },
+       {
+        "threshold": 14.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_14"
+        }
+       },
+       {
+        "threshold": 15.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_15"
+        }
+       },
+       {
+        "threshold": 16.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_16"
+        }
+       },
+       {
+        "threshold": 17.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_17"
+        }
+       },
+       {
+        "threshold": 18.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_18"
+        }
+       },
+       {
+        "threshold": 19.0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/hands_work_19"
         }
        }
       ],
       "fallback": {
        "type": "minecraft:model",
-       "model": "blockdead:item/hands_work_a"
+       "model": "blockdead:item/hands_work_00"
       }
      },
      "on_false": {

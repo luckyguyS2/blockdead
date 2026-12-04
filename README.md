@@ -65,6 +65,7 @@ GitHub 없이 적용하려면 `blockdead-game.jar` 를 `plugins/BlockDead/update
 | `/bd start 맵이름` | 참가자 중 무작위 살인마로 시작 |
 | `/bd start 맵이름 닉네임` | 살인마 지정 |
 | `/bd start 맵이름 test` | 살인마 없이 혼자 시험 (발전기, 탈출구) |
+| `/bd start 맵이름 killer` | 살인마 혼자 연습 (발전기 40%, 판자 일부 내려감, 자동으로 끝나지 않음) |
 | `/bd stop` | 경기 중단, 모두 원래 상태로 |
 
 ### 조작

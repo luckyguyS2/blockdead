@@ -275,7 +275,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             return;
         }
         if (args.length < 2) {
-            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test]", NamedTextColor.GRAY);
+            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test|killer]", NamedTextColor.GRAY);
             return;
         }
         Arena arena = arenas.get(args[1]);
@@ -301,7 +301,25 @@ public final class BlockDeadGame implements GameModule, Listener {
         }
         String option = args.length > 2 ? args[2] : null;
         boolean test = "test".equalsIgnoreCase(option);
+        boolean killerPractice = "killer".equalsIgnoreCase(option);
         Player killer = null;
+        if (killerPractice) {
+            if (!(sender instanceof Player player)) {
+                say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
+                return;
+            }
+            Match created = new Match(context, settings, arena, List.of(), player, () -> match = null);
+            match = created;
+            queue.clear();
+            try {
+                created.begin();
+                created.practice();
+            } catch (RuntimeException error) {
+                created.stop("시작 중 오류");
+                throw error;
+            }
+            return;
+        }
         if (!test) {
             if (option != null) {
                 killer = Bukkit.getPlayerExact(option);
@@ -596,6 +614,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                 }
             } else if (args.length == 3 && sub.equals("start")) {
                 options.add("test");
+                options.add("killer");
                 Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
             }
         }

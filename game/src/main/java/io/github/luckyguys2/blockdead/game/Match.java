@@ -248,6 +248,8 @@ final class Match {
     private String killerHoldKey;
     private UUID carried;
     private double collapseLeft = -1;
+    /** 살인마 혼자 연습: 생존자가 없어도 끝나지 않고, 발전기와 판자가 미리 준비돼 있다. */
+    private boolean practice;
 
     Match(ModuleContext ctx, Settings settings, Arena arena, List<Player> survivorPlayers,
             Player killerPlayer, Runnable onFinish) {
@@ -284,6 +286,22 @@ final class Match {
         for (Location block : arena.locations(Arena.Kind.LOCKER)) {
             lockers.add(new Locker(block, facing(block)));
         }
+    }
+
+    void practice() {
+        practice = true;
+        for (Spot g : gens) {
+            g.progress = s.repairSeconds() * 0.4;
+        }
+        for (int i = 0; i < pallets.size(); i += 2) {
+            Pallet pallet = pallets.get(i);
+            pallet.down = true;
+            change(pallet.gap, Material.BARRIER);
+            change(pallet.gap.clone().add(0, 1, 0), Material.BARRIER);
+            Models.pallet(pallet.model, pallet.spanX, true);
+        }
+        broadcast(text("살인마 연습: 발전기는 40%에서 시작하고 판자 몇 개는 내려가 있습니다. /bd stop 으로 끝냅니다.",
+                NamedTextColor.GRAY));
     }
 
     static int requiredFor(Settings s, int survivors) {
@@ -489,7 +507,7 @@ final class Match {
             updateLabels();
             hud();
         }
-        if (survivors.values().stream().noneMatch(v -> v.state.alive())) {
+        if (!practice && survivors.values().stream().noneMatch(v -> v.state.alive())) {
             long escaped = survivors.values().stream().filter(v -> v.state == State.ESCAPED).count();
             stop(escaped * 2 >= survivors.size() ? "생존자 승리" : "살인마 승리");
         }

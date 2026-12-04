@@ -7,6 +7,7 @@
 3인칭에서는 생존자 손은 숨기고, 살인마는 무기만 보인다.
 """
 import json
+import math
 import pathlib
 import random
 
@@ -18,7 +19,8 @@ N = 16
 # 위치를 고칠 때는 이 숫자들을 바꾼다.
 FIRST_PERSON = {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]}
 ARM_TILT = 45            # 팔이 화면 아래에서 위로 올라오는 각도
-PERIOD = 12              # 작업 동작 한 바퀴 틱 수
+PERIOD = 20              # 작업 동작 한 바퀴 틱 수 (1초)
+FRAMES = 20              # 한 바퀴 프레임 수 (매 틱 한 장)
 BASE_Y, BASE_Z = 9, 0  # 손 위치 (클수록 위, 작을수록 화면 안쪽)
 
 
@@ -99,23 +101,20 @@ SURVIVOR_TEX = ["sleeve", "cuff", "skin"]
 
 
 def survivor():
-    # (오른팔 dy, dz), (왼팔 dy, dz)
-    poses = {
-        "hands_idle": ((-7, 6), (-7, 6)),
-        "hands_work_a": ((0.5, -2), (-0.5, 1)),
-        "hands_work_b": ((-0.5, 1), (0.5, -2)),
-        "hands_work_c": ((1, -0.5), (1, -0.5)),
-    }
-    for name, ((ry, rz), (ly, lz)) in poses.items():
-        model(name, arm(3, ry, rz) + arm(-9, ly, lz), SURVIVOR_TEX)
+    """작업 동작: 한 바퀴(PERIOD 틱)를 FRAMES 장으로 나눠 매 틱 바뀐다.
+    두 손이 반대 박자로 앞뒤·위아래로 원을 그리듯 움직인다 (사인 곡선)."""
+    model("hands_idle", arm(3, -7, 6) + arm(-9, -7, 6), SURVIVOR_TEX)
+    entries = []
+    for i in range(FRAMES):
+        t = i / FRAMES * 2 * math.pi
+        right = (0.7 * math.cos(t), -1.6 * math.sin(t))
+        left = (0.7 * math.cos(t + math.pi), -1.6 * math.sin(t + math.pi))
+        name = f"hands_work_{i:02d}"
+        model(name, arm(3, *[round(v, 2) for v in right]) + arm(-9, *[round(v, 2) for v in left]), SURVIVOR_TEX)
+        entries.append({"threshold": i * PERIOD / FRAMES, "model": ref(name)})
     write(ROOT / "models" / "item" / "empty.json", {"textures": {"particle": "blockdead:item/skin"}, "elements": []})
-    working = {
-        "type": "minecraft:range_dispatch", "property": "minecraft:use_cycle", "period": PERIOD,
-        "entries": [{"threshold": 0, "model": ref("hands_work_a")},
-                    {"threshold": PERIOD / 3, "model": ref("hands_work_b")},
-                    {"threshold": PERIOD * 2 / 3, "model": ref("hands_work_c")}],
-        "fallback": ref("hands_work_a"),
-    }
+    working = {"type": "minecraft:range_dispatch", "property": "minecraft:use_cycle", "period": PERIOD,
+               "entries": entries, "fallback": ref("hands_work_00")}
     first_person = {"type": "minecraft:condition", "property": "minecraft:using_item",
                     "on_true": working, "on_false": ref("hands_idle")}
     write(ROOT / "items" / "survivor_hands.json", {"model": {
