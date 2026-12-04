@@ -1014,13 +1014,13 @@ final class Match {
         if (now < c.appear()) {
             return;
         }
-        // 화면의 바늘과 서버에 도착한 입력 사이에는 0~1틱의 들쭉날쭉한 지연이 있다.
-        // 그래서 한 칸씩 늦게 도착해도 같은 판정이 나오도록 판정 창을 한 칸 뒤로 넓힌다.
-        //   대성공: 대성공 칸 또는 그다음 틱에 도착
-        //   성공:   한 칸 일찍 도착, 또는 성공 칸(3칸) + 1틱
-        int pos = Math.max(c.appear(), now - Math.round(p.getPing() / 50f)) - c.appear();
+        // 입력은 항상 늦게 도착한다(일찍 도착하는 일은 없다). 그래서 보정은 한쪽(늦음)으로만 한다.
+        //   - 핑의 절반(가는 데 걸린 시간)만큼 되돌려 그 사람이 누른 순간의 바늘 자리를 구한다.
+        //   - 그래도 남는 0~1틱 흔들림 때문에 대성공 칸 다음 한 틱까지 대성공으로 친다.
+        //   - 대성공 칸보다 먼저 누르면 원작처럼 실패다.
+        int pos = Math.max(c.appear(), now - Math.round(p.getPing() / 100f)) - c.appear();
         int z = c.zone();
-        int grade = pos == z || pos == z + 1 ? 2 : pos == z - 1 || (pos >= z + 2 && pos <= z + 4) ? 1 : -1;
+        int grade = pos == z || pos == z + 1 ? 2 : pos >= z + 2 && pos <= z + 4 ? 1 : -1;
         resolve(p, c, grade);
     }
 

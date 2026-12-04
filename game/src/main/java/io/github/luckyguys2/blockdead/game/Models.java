@@ -91,23 +91,22 @@ final class Models {
         }
     }
 
-    /** 판자: 세워 둔 상태는 통로 옆에 비스듬히, 내린 상태는 통로를 가로질러 눕힌다. */
+    /**
+     * 판자. 원작처럼 세워 둔 상태는 통로 한쪽 벽에 붙어 똑바로 서 있고,
+     * 내리면 통로를 가로질러 대각선으로 넘어가 막는다 (아래 끝은 처음 서 있던 쪽).
+     * 모델은 길이 X, 폭 Y, 두께 Z. 먼저 눕히고(X축 90도) 통로를 가로지르는 축 둘레로 세운다.
+     */
     static void pallet(ItemDisplay display, boolean spanX, boolean down) {
         if (display == null || !display.isValid()) {
             return;
         }
         float yaw = spanX ? 0f : (float) (Math.PI / 2);
-        Quaternionf rotation = new Quaternionf().rotateY(yaw);
-        Vector3f translation;
-        if (down) {
-            rotation.rotateX((float) Math.toRadians(-80));
-            translation = new Vector3f(0, -0.05f, 0);
-        } else {
-            rotation.rotateX((float) Math.toRadians(-18));
-            translation = spanX ? new Vector3f(0, 0.1f, 0.62f) : new Vector3f(0.62f, 0.1f, 0);
-        }
+        float tilt = (float) Math.toRadians(down ? 28 : 95);
+        Quaternionf rotation = new Quaternionf().rotateY(yaw).rotateZ(tilt).rotateX((float) (Math.PI / 2));
+        Vector3f translation = down ? new Vector3f(0, -0.05f, 0) : new Vector3f(-0.36f, 0.32f, 0);
+        new Quaternionf().rotateY(yaw).transform(translation);
         display.setInterpolationDelay(0);
-        display.setInterpolationDuration(down ? 4 : 0);
+        display.setInterpolationDuration(down ? 5 : 0);
         display.setTransformation(new Transformation(translation, rotation, new Vector3f(1f), new Quaternionf()));
     }
 }
