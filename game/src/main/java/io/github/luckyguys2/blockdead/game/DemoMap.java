@@ -97,7 +97,9 @@ final class DemoMap {
             int wallX = cx + side * RADIUS;
             for (int dz = -1; dz <= 1; dz++) {
                 for (int h = 1; h <= 3; h++) {
-                    set(world, wallX, floor + h, cz + dz, Material.IRON_BARS);
+                    // 옆 칸과 이어진 모양으로 놓아야 사이로 지나갈 수 없다.
+                    world.getBlockAt(wallX, floor + h, cz + dz).setBlockData(
+                            org.bukkit.Bukkit.createBlockData("minecraft:iron_bars[north=true,south=true]"), false);
                 }
             }
             int switchX = wallX - side * 2;

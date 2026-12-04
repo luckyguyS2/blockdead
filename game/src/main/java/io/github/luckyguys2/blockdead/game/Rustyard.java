@@ -695,16 +695,16 @@ final class Rustyard {
                 continue; // 지나갈 틈
             }
             boolean post = x % 4 == 2;
-            b.set(x, 1, 6, post ? "spruce_fence" : "iron_bars");
-            b.set(x, 2, 6, post ? "spruce_fence" : "iron_bars");
+            b.set(x, 1, 6, post ? "spruce_fence[east=true,west=true]" : "iron_bars[east=true,west=true]");
+            b.set(x, 2, 6, post ? "spruce_fence[east=true,west=true]" : "iron_bars[east=true,west=true]");
             if (post) {
                 b.set(x, 3, 6, "spruce_fence");
             }
         }
-        b.set(11, 1, 11, "spruce_fence");
-        b.set(11, 2, 11, "spruce_fence");
-        b.set(12, 1, 11, "iron_bars");
-        b.set(12, 2, 11, "iron_bars");
+        b.set(11, 1, 11, "spruce_fence[east=true]");
+        b.set(11, 2, 11, "spruce_fence[east=true]");
+        b.set(12, 1, 11, "iron_bars[west=true]");
+        b.set(12, 2, 11, "iron_bars[west=true]");
         barrel(b, 4, 10);
         barrel(b, 5, 10);
     }
@@ -829,7 +829,7 @@ final class Rustyard {
         Blocks w = whole();
         for (int z = z0; z <= z0 + 3; z++) {
             for (int y = 1; y <= 4; y++) {
-                w.set(wallX, y, z, "iron_bars");
+                w.set(wallX, y, z, "iron_bars[north=true,south=true]");
             }
             w.set(wallX, 5, z, "polished_andesite");
             w.set(wallX, 6, z, "polished_andesite");
@@ -949,20 +949,20 @@ final class Rustyard {
         // 위층 장식 창 (못 나감: 아래에 턱)
         for (int x : new int[] {4, 12, 20, 27}) {
             for (int y = 8; y <= 9; y++) {
-                b.set(x, y, 0, x == 12 ? "air" : "iron_bars");
-                b.set(x, y, wz, x == 20 ? "air" : "iron_bars");
+                b.set(x, y, 0, x == 12 ? "air" : "iron_bars[east=true,west=true]");
+                b.set(x, y, wz, x == 20 ? "air" : "iron_bars[east=true,west=true]");
             }
         }
         for (int z : new int[] {5, 15}) {
             for (int y = 8; y <= 9; y++) {
-                b.set(wx, y, z, "iron_bars");
-                b.set(0, y, z, z == 15 ? "air" : "iron_bars");
+                b.set(wx, y, z, "iron_bars[north=true,south=true]");
+                b.set(0, y, z, z == 15 ? "air" : "iron_bars[north=true,south=true]");
             }
         }
         // 아래층 장식 창 (턱이 있어 못 넘음)
         for (int x : new int[] {24, 28}) {
-            b.set(x, 3, wz, "iron_bars");
-            b.set(x, 4, wz, "iron_bars");
+            b.set(x, 3, wz, "iron_bars[east=true,west=true]");
+            b.set(x, 4, wz, "iron_bars[east=true,west=true]");
         }
         // 차고 문 두 개 (남쪽), 반쯤 내려온 셔터
         for (int[] door : new int[][] {{3, 8}, {11, 16}}) {
@@ -1147,7 +1147,7 @@ final class Rustyard {
                     b.set(x, 2, z, x == 53 ? "white_terracotta" : "tinted_glass");
                     b.set(x, 3, z, "white_terracotta");
                 } else {
-                    b.set(x, 2, z, z == 65 ? "iron_bars" : "air");
+                    b.set(x, 2, z, z == 65 ? "iron_bars[east=true,west=true]" : "air");
                 }
             }
         }
