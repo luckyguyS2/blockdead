@@ -108,19 +108,8 @@ final class Hud {
         return Component.text(s.toString()).font(HUD);
     }
 
-    /** 기본 글꼴(ascii) 글자 폭, 글자 사이 1칸 포함. */
+    /** HUD 이름 글꼴은 글자 폭이 모두 7 (tools/make_hud.py 의 TEXT_ADVANCE). */
     static int width(String text) {
-        int w = 0;
-        for (char c : text.toCharArray()) {
-            w += switch (c) {
-                case 'i', '!', '.', ',', ':', ';', '|', '\'' -> 2;
-                case 'l', '`' -> 3;
-                case 'I', 't', '[', ']', ' ', '"', '(', ')', '*', '{', '}' -> 4;
-                case 'f', 'k', '<', '>' -> 5;
-                case '@', '~' -> 7;
-                default -> 6;
-            };
-        }
-        return w;
+        return text.length() * 7;
     }
 }

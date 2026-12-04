@@ -147,21 +147,63 @@ def write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
+SCALE = IMG / ICON_HEIGHT     # 그림 픽셀 / GUI 픽셀
+TEXT_CHARS = [" !\"#$%&'()*+,-./", "0123456789:;<=>?", "@ABCDEFGHIJKLMNO", "PQRSTUVWXYZ[\\]^_",
+              "`abcdefghijklmno", "pqrstuvwxyz{|}~\u0000"]
+TEXT_ADVANCE = 7                # 글자 폭 고정 (Hud.java 와 같아야 한다)
+
+
+def padded(img, up):
+    """마인크래프트 글꼴은 ascent 가 height 보다 클 수 없다. 그래서 그림 아래에 투명한 여백을 붙여
+    height 를 키우고, ascent = height 로 맞춰 글자를 위로 올린다. 반환: (그림, height)."""
+    height = 7 + up
+    canvas = Image.new("RGBA", (img.width, round(height * SCALE)), (0, 0, 0, 0))
+    canvas.alpha_composite(img, (0, 0))
+    return canvas, height
+
+
+def text_atlas(up):
+    """이름용 글꼴: 직접 그린 작은 글씨를 줄마다 여백을 붙여 만든다. 글자 폭은 모두 같게."""
+    from PIL import ImageFont
+    font = ImageFont.load_default(size=9)
+    cell_w, height = 8, 7 + up - 8
+    cell_h = height
+    atlas = Image.new("RGBA", (cell_w * 16, cell_h * len(TEXT_CHARS)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(atlas)
+    for r, row in enumerate(TEXT_CHARS):
+        for c, ch in enumerate(row):
+            if ch == "\u0000":
+                continue
+            x, y = c * cell_w, r * cell_h
+            glyph = Image.new("L", (cell_w * 2, 16), 0)
+            ImageDraw.Draw(glyph).text((0, -1), ch, fill=255, font=font)
+            glyph = glyph.point(lambda v: 255 if v > 110 else 0).crop((0, 0, cell_w - 2, 9))
+            atlas.paste((255, 255, 255, 255), (x, y), glyph)
+            atlas.putpixel((x + TEXT_ADVANCE - 2, y), (255, 255, 255, 1))   # 폭 고정용 점
+    return atlas, height
+
+
 if __name__ == "__main__":
-    for name in ICONS:
-        save(icon(name), BD / "textures" / "font" / "hud" / f"{name}.png")
     rows = SURVIVOR_ROW_UP + [GEN_ROW_UP]
     providers = [{"type": "space", "advances": {
         **{chr(SPACE_POS + k): 2 ** k for k in range(10)},
         **{chr(SPACE_NEG + k): -(2 ** k) for k in range(10)},
     }}]
+    for name in ICONS:
+        save(icon(name), BD / "textures" / "font" / "hud" / f"{name}.png")
     for r, up in enumerate(rows):
         for i, name in enumerate(ICONS):
-            providers.append(bitmap(f"blockdead:font/hud/{name}.png", ICON_BASE + r * 16 + i, ascent_for(up), ICON_HEIGHT))
-        # 줄마다 이름 글꼴: 아이콘 가운데에 맞춘다
+            img, height = padded(icon(name), up)
+            save(img, BD / "textures" / "font" / "hud" / f"row{r}" / f"{name}.png")
+            providers.append(bitmap(f"blockdead:font/hud/row{r}/{name}.png", ICON_BASE + r * 16 + i, height, height))
+        atlas, height = text_atlas(up)
+        save(atlas, BD / "textures" / "font" / "hud" / f"row{r}" / "text.png")
         write(BD / "font" / f"hud_text{r}.json", {"providers": [
-            {"type": "bitmap", "file": "minecraft:font/ascii.png", "ascent": ascent_for(up - 8), "height": 8,
-             "chars": ASCII_ROWS}]})
+            {"type": "bitmap", "file": f"blockdead:font/hud/row{r}/text.png", "ascent": height, "height": height,
+             "chars": TEXT_CHARS}]})
+    write(BD / "font" / "hud.json", {"providers": providers})
+    for prov in providers[1:]:
+        assert prov["ascent"] <= prov["height"], prov
     # 원작에 없는 하트, 배고픔, 경험치 막대를 숨긴다 (리소스팩이 켜져 있을 때만).
     hidden = ["heart/container", "heart/container_blinking", "heart/full", "heart/full_blinking", "heart/half",
               "heart/half_blinking", "heart/hardcore_full", "heart/hardcore_half", "heart/hardcore_full_blinking",
@@ -170,7 +212,6 @@ if __name__ == "__main__":
               "experience_bar_background", "experience_bar_progress", "armor_empty", "armor_full", "armor_half"]
     for name in hidden:
         save(Image.new("RGBA", (9, 9), (0, 0, 0, 0)), ROOT / "minecraft" / "textures" / "gui" / "sprites" / "hud" / f"{name}.png")
-    write(BD / "font" / "hud.json", {"providers": providers})
     bar = []
     for kind, char in BAR.items():
         img = bar_glyph(kind)
@@ -178,11 +219,9 @@ if __name__ == "__main__":
         small = kind in ("fill", "empty")
         bar.append(bitmap(f"blockdead:font/bar/{kind}.png", char, 5 if small else 8, 6 if small else 11))
     write(BD / "font" / "bar.json", {"providers": bar})
-    # 흰색 보스바 막대를 투명하게 (글자만 보이게)
     for part in ("white_background", "white_progress"):
         save(Image.new("RGBA", (182, 5), (0, 0, 0, 0)), ROOT / "minecraft" / "textures" / "gui" / "sprites" / "boss_bar" / f"{part}.png")
-    sheet = Image.new("RGBA", (IMG * len(ICONS), IMG), (60, 70, 90, 255))
-    for i, name in enumerate(ICONS):
-        sheet.alpha_composite(icon(name), (i * IMG, 0))
-    sheet.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST).save("/tmp/hud_icons.png")
+    # 글씨 확인용
+    atlas, _ = text_atlas(10)
+    atlas.crop((0, 0, 128, 6 * 9)).resize((512, 216), Image.NEAREST).save("/tmp/hud_font.png")
     print("ok", len(providers))

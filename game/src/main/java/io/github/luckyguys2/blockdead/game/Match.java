@@ -225,6 +225,9 @@ final class Match {
     private final Map<UUID, Boolean> using = new HashMap<>();
     /** 지금 손에 쥐여 준 아이템 종류 (같은 걸 매 틱 다시 보내지 않으려고). */
     private final Map<UUID, String> handItem = new HashMap<>();
+    /** 작업 손을 쥐여 준 틱과 마지막으로 누르고 있던 틱. 손을 떼면 잠시 뒤 다시 맨손으로. */
+    private final Map<UUID, Integer> handSince = new HashMap<>();
+    private final Map<UUID, Integer> lastRaised = new HashMap<>();
     /** 화면 왼쪽 아래 HUD 의 내용 (사람마다 좌우 위치만 다르게 그린다). */
     private List<Hud.Row> boardRows = List.of();
     /** 사람마다 HUD 왼쪽 거리 (/bd hud). */
@@ -562,12 +565,33 @@ final class Match {
             }
             Survivor v = survivors.get(id);
             String key = v != null && v.active() && !busy ? survivorTarget(p, v) : null;
-            // 상호작용할 대상이 있을 때만 작업 손을 쥐여 준다. 없으면 맨손(자기 스킨 팔).
-            setHand(p, key != null ? "survivor_hands" : null);
+            // 작업 손은 대상에 우클릭했을 때 쥐여 주고(giveHands), 손을 떼거나 대상이 없어지면 다시 맨손.
+            if ("survivor_hands".equals(handItem.get(id))) {
+                if (raised) {
+                    lastRaised.put(id, now);
+                }
+                boolean idle = now - lastRaised.getOrDefault(id, 0) > 6 && now - handSince.getOrDefault(id, 0) > 10;
+                if (key == null || idle) {
+                    setHand(p, null);
+                }
+            }
             if (raised && key != null) {
                 holds.put(id, new Hold(key, now));
             }
         }
+    }
+
+    /** 생존자가 무언가에 우클릭했을 때: 바라보는 곳에 할 일이 있으면 작업 손을 쥐여 준다. */
+    private void giveHands(Player p) {
+        Survivor v = survivors.get(p.getUniqueId());
+        if (v == null || !v.active() || moves.containsKey(v.id) || survivorTarget(p, v) == null) {
+            return;
+        }
+        if (!"survivor_hands".equals(handItem.get(v.id))) {
+            handSince.put(v.id, now());
+            lastRaised.put(v.id, now());
+        }
+        setHand(p, "survivor_hands");
     }
 
     private void setHand(Player p, String kind) {
@@ -1414,6 +1438,9 @@ final class Match {
             tryHook(p);
             return;
         }
+        if (!isKiller) {
+            giveHands(p);
+        }
         int locker = lockerAt(block);
         if (locker >= 0) {
             event.setCancelled(true);
@@ -1467,6 +1494,7 @@ final class Match {
             pickUp(p, target, v);
         } else {
             holds.put(p.getUniqueId(), new Hold("player:" + v.id, now()));
+            giveHands(p);
         }
         // 손 아이템 사용이 이어지도록 상호작용만 막지 않고 둔다.
         event.setCancelled(false);
