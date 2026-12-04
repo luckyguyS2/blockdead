@@ -3,8 +3,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/row2/text.png",
-   "ascent": 77,
-   "height": 77,
+   "ascent": 139,
+   "height": 139,
    "chars": [
     " !\"#$%&'()*+,-./",
     "0123456789:;<=>?",

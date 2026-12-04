@@ -17,8 +17,8 @@ BD = ROOT / "blockdead"
 
 # 액션바 글자 줄(핫바 바로 위) 기준으로 위로 올라간 높이 (GUI 픽셀). 아이콘의 윗변 기준.
 # 원작처럼 화면 왼쪽 아래에 생존자 초상을 쌓고, 그 위에 발전기 수를 둔다.
-GEN_ROW_UP = 168
-SURVIVOR_ROW_UP = [134, 106, 78, 50]
+GEN_ROW_UP = 236
+SURVIVOR_ROW_UP = [200, 170, 140, 110]
 ICON_HEIGHT = 24
 IMG = 36
 
@@ -147,7 +147,10 @@ def write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-SCALE = IMG / ICON_HEIGHT     # 그림 픽셀 / GUI 픽셀
+# 글자 그림은 256픽셀 칸에 담겨야 한다. 위로 많이 올리려면 여백까지 합친 높이가 256 이하여야 하므로
+# 아이콘을 GUI 픽셀과 1:1 크기(24픽셀)로 줄여서 쓴다.
+SCALE = 1
+MAX_GLYPH = 256
 TEXT_CHARS = [" !\"#$%&'()*+,-./", "0123456789:;<=>?", "@ABCDEFGHIJKLMNO", "PQRSTUVWXYZ[\\]^_",
               "`abcdefghijklmno", "pqrstuvwxyz{|}~\u0000"]
 TEXT_ADVANCE = 7                # 글자 폭 고정 (Hud.java 와 같아야 한다)
@@ -157,8 +160,11 @@ def padded(img, up):
     """마인크래프트 글꼴은 ascent 가 height 보다 클 수 없다. 그래서 그림 아래에 투명한 여백을 붙여
     height 를 키우고, ascent = height 로 맞춰 글자를 위로 올린다. 반환: (그림, height)."""
     height = 7 + up
-    canvas = Image.new("RGBA", (img.width, round(height * SCALE)), (0, 0, 0, 0))
-    canvas.alpha_composite(img, (0, 0))
+    assert height <= MAX_GLYPH, (up, height)
+    small = img.resize((ICON_HEIGHT, ICON_HEIGHT), Image.LANCZOS)
+    small.putpixel((ICON_HEIGHT - 1, 0), (255, 255, 255, 1))
+    canvas = Image.new("RGBA", (ICON_HEIGHT, height), (0, 0, 0, 0))
+    canvas.alpha_composite(small, (0, 0))
     return canvas, height
 
 
@@ -168,6 +174,7 @@ def text_atlas(up):
     font = ImageFont.load_default(size=9)
     cell_w, height = 8, 7 + up - 8
     cell_h = height
+    assert cell_h <= MAX_GLYPH
     atlas = Image.new("RGBA", (cell_w * 16, cell_h * len(TEXT_CHARS)), (0, 0, 0, 0))
     d = ImageDraw.Draw(atlas)
     for r, row in enumerate(TEXT_CHARS):

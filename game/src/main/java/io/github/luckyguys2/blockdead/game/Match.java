@@ -123,6 +123,7 @@ final class Match {
         TextDisplay label;
         ItemDisplay model;
         String frame = "";
+        float yaw;
         /** 모델 가운데 (발전기는 2칸 길이라 블록 가운데와 다르다). 누르고 있기 판정에 쓴다. */
         Location target;
 
@@ -356,6 +357,7 @@ final class Match {
                 change(side, Material.BARRIER);
             }
             g.model = Models.spawn(ctx, g.center(), "generator", yaw, 1f);
+            g.yaw = yaw;
             g.target = g.center().add(Math.cos(yaw) * 0.5, 0.3, -Math.sin(yaw) * 0.5);
             g.frame = "generator";
         }
@@ -722,6 +724,9 @@ final class Match {
                     completeGenerator(g);
                 }
             } else if (g.regressing) {
+                if (now % 16 == 0) {
+                    sputter(g);
+                }
                 g.progress -= s.regression() * DT;
                 if (g.progress <= 0) {
                     g.progress = 0;
@@ -767,6 +772,7 @@ final class Match {
             g.progress = Math.max(0, g.progress - s.repairSeconds() * s.kickPercent() / 100);
             g.regressing = g.progress > 0;
             custom(g.center(), "gen.kick", SoundCategory.BLOCKS, 2f, 1f);
+            damaged(g);
             ctx.event("발전기 부숨");
         } else {
             Pallet pallet = pallets.get(Integer.parseInt(key.substring(7)));
@@ -1253,6 +1259,40 @@ final class Match {
     }
 
     // ------------------------------------------------------------------ 행동
+
+    /** 살인마가 부순 순간: 불꽃이 터지고 연기가 나며 발전기가 덜컹 흔들린다. */
+    private void damaged(Spot g) {
+        Location at = g.target().clone().add(0, 0.4, 0);
+        world.spawnParticle(Particle.EXPLOSION, at, 1, 0, 0, 0, 0);
+        world.spawnParticle(Particle.LAVA, at, 10, 0.5, 0.3, 0.3, 0);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, at, 40, 0.6, 0.4, 0.4, 0.3);
+        world.spawnParticle(Particle.LARGE_SMOKE, at.clone().add(0, 0.4, 0), 25, 0.5, 0.4, 0.4, 0.03);
+        sound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.6f);
+        sound(at, Sound.BLOCK_ANVIL_LAND, 0.5f, 0.6f);
+        // 흔들림: 몇 틱 동안 좌우로 기울였다가 원래대로
+        float[] tilt = {6f, -5f, 4f, -3f, 2f, -1f, 0f};
+        for (int i = 0; i < tilt.length; i++) {
+            float degrees = tilt[i];
+            ctx.runLater(() -> {
+                if (g.model != null && g.model.isValid()) {
+                    g.model.setInterpolationDelay(0);
+                    g.model.setInterpolationDuration(2);
+                    g.model.setTransformation(new org.bukkit.util.Transformation(
+                            new org.joml.Vector3f(0, Math.abs(degrees) * 0.004f, 0),
+                            new org.joml.Quaternionf().rotateY(g.yaw).rotateZ((float) Math.toRadians(degrees)),
+                            new org.joml.Vector3f(1f), new org.joml.Quaternionf()));
+                }
+            }, 1L + i * 2L);
+        }
+    }
+
+    /** 진행도가 줄어드는 동안: 가끔 불꽃이 튀고 배기관에서 검은 연기가 나며 덜덜거린다. */
+    private void sputter(Spot g) {
+        Location at = g.target().clone().add(0, 0.6, 0);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, at, 8, 0.5, 0.3, 0.3, 0.15);
+        world.spawnParticle(Particle.LARGE_SMOKE, at.clone().add(0, 0.6, 0), 4, 0.2, 0.2, 0.2, 0.02);
+        sound(at, Sound.BLOCK_FIRE_EXTINGUISH, 0.35f, 1.8f);
+    }
 
     private static void animate(Spot g, String frame) {
         if (!frame.equals(g.frame)) {
