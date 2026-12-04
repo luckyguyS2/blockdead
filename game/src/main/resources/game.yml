@@ -27,6 +27,7 @@ killer:
   speed: 1.15        # 생존자 대비 이동 속도
   hit-cooldown: 2.7  # 공격이 맞은 뒤 다시 때릴 수 있을 때까지(초), 그동안 느려짐
   pallet-break-seconds: 2.6  # 내려간 판자에 우클릭을 유지해 부수는 시간
+  scale: 1.12       # 살인마 몸집 (1 = 보통)
 
 resource-pack:
   enabled: true    # 접속할 때 리소스팩(발전기, 갈고리 모양 등)을 보냄

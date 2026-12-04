@@ -237,6 +237,9 @@ final class Match {
     private final Map<UUID, Integer> tintLevel = new HashMap<>();
     private final Map<UUID, Integer> flashUntil = new HashMap<>();
     private org.bukkit.scoreboard.Team hookedTeam;
+    /** 경기 참가자 팀: 머리 위 이름을 숨긴다. */
+    private org.bukkit.scoreboard.Team playersTeam;
+    private final NamespacedKey scaleKey;
     private final Map<UUID, Move> moves = new HashMap<>();
     private final Deque<Mark> marks = new ArrayDeque<>();
     private final List<Mark> alerts = new ArrayList<>();
@@ -278,6 +281,7 @@ final class Match {
         this.cameraKey = new NamespacedKey(ctx.plugin(), "camera");
         this.jumpKey = new NamespacedKey(ctx.plugin(), "hook_jump");
         this.noJumpKey = new NamespacedKey(ctx.plugin(), "no_jump");
+        this.scaleKey = new NamespacedKey(ctx.plugin(), "killer_scale");
         for (Player p : survivorPlayers) {
             survivors.put(p.getUniqueId(), new Survivor(p.getUniqueId(), p.getName(), s.bleedSeconds()));
         }
@@ -340,6 +344,7 @@ final class Match {
         if (k != null) {
             prepare(k, killerSpawns.get(ThreadLocalRandom.current().nextInt(killerSpawns.size())), true);
             k.setWalkSpeed(killerWalk());
+            dressKiller(k);
             k.showTitle(Title.title(text("살인마", NamedTextColor.RED),
                     text("생존자를 쓰러뜨려 갈고리에 거세요", NamedTextColor.GRAY)));
         }
@@ -380,6 +385,20 @@ final class Match {
             hookedTeam = main.registerNewTeam("bd_hooked");
         }
         hookedTeam.color(NamedTextColor.RED);
+        hookedTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                org.bukkit.scoreboard.Team.OptionStatus.NEVER);
+        playersTeam = main.getTeam("bd_players");
+        if (playersTeam == null) {
+            playersTeam = main.registerNewTeam("bd_players");
+        }
+        playersTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                org.bukkit.scoreboard.Team.OptionStatus.NEVER);
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                playersTeam.addEntry(p.getName());
+            }
+        }
         updateBoard();
         ticker = ctx.runTimer(this::tick, 1L, 1L);
         broadcast(text("경기 시작! 살인마: " + killerName + " / 발전기 " + gens.size() + "개 중 "
@@ -457,6 +476,9 @@ final class Match {
         if (hookedTeam != null) {
             hookedTeam.getEntries().forEach(hookedTeam::removeEntry);
         }
+        if (playersTeam != null) {
+            playersTeam.getEntries().forEach(playersTeam::removeEntry);
+        }
         ctx.event("경기 종료: " + reason + " (탈출 " + escaped + ", 사망 " + dead + ")");
         onFinish.run();
     }
@@ -477,7 +499,11 @@ final class Match {
         clearEffects(p);
         p.setWorldBorder(null);
         unglow(p);
+        if (playersTeam != null) {
+            playersTeam.removeEntry(p.getName());
+        }
         removeModifier(p, "camera_distance", cameraKey);
+        removeModifier(p, "scale", scaleKey);
         removeModifier(p, "jump_strength", noJumpKey);
         PlayerSnapshot snapshot = snapshots.remove(p.getUniqueId());
         if (snapshot != null) {
@@ -490,6 +516,14 @@ final class Match {
         removeModifier(p, "camera_distance", new NamespacedKey(plugin, "camera"));
         removeModifier(p, "jump_strength", new NamespacedKey(plugin, "hook_jump"));
         removeModifier(p, "jump_strength", new NamespacedKey(plugin, "no_jump"));
+        removeModifier(p, "scale", new NamespacedKey(plugin, "killer_scale"));
+        org.bukkit.scoreboard.Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
+        for (String team : List.of("bd_players", "bd_hooked")) {
+            org.bukkit.scoreboard.Team t = main.getTeam(team);
+            if (t != null) {
+                t.removeEntry(p.getName());
+            }
+        }
         p.setPose(Pose.STANDING, false);
     }
 
@@ -514,6 +548,7 @@ final class Match {
         tickGates();
         tickSkillChecks(now);
         tickHeartbeats(now);
+        redStain(now);
         tickMarks(now);
         if (collapseLeft >= 0) {
             collapseLeft -= DT;
@@ -1727,8 +1762,45 @@ final class Match {
     private void unglow(Player p) {
         if (hookedTeam != null && hookedTeam.hasEntry(p.getName())) {
             hookedTeam.removeEntry(p.getName());
+            if (playersTeam != null && !ended) {
+                playersTeam.addEntry(p.getName());
+            }
         }
         p.setGlowing(false);
+    }
+
+    /** 살인마 외형: 가면, 피 묻은 작업복과 장화, 조금 큰 몸집. */
+    private void dressKiller(Player k) {
+        k.getInventory().setHelmet(Models.outfit(EquipmentSlot.HEAD));
+        k.getInventory().setChestplate(Models.outfit(EquipmentSlot.CHEST));
+        k.getInventory().setLeggings(Models.outfit(EquipmentSlot.LEGS));
+        k.getInventory().setBoots(Models.outfit(EquipmentSlot.FEET));
+        addModifier(k, "scale", scaleKey, s.killerScale() - 1);
+    }
+
+    /** 원작의 '붉은 빛': 살인마가 보는 방향 바닥에 붉은 빛. 생존자에게만 보인다. */
+    private void redStain(int now) {
+        Player k = killerPlayer();
+        if (k == null || now % 3 != 0 || moves.containsKey(killer)) {
+            return;
+        }
+        Location feet = k.getLocation();
+        Vector dir = feet.getDirection().setY(0);
+        if (dir.lengthSquared() < 1e-4) {
+            return;
+        }
+        dir.normalize();
+        Particle.DustOptions red = new Particle.DustOptions(Color.fromRGB(200, 0, 0), 1.4f);
+        for (Survivor v : survivors.values()) {
+            Player p = Bukkit.getPlayer(v.id);
+            if (p == null || !p.getWorld().equals(k.getWorld()) || p.getLocation().distanceSquared(feet) > 48 * 48) {
+                continue;
+            }
+            for (double d = 1.2; d <= 4.2; d += 0.75) {
+                Location at = feet.clone().add(dir.clone().multiply(d)).add(0, 0.08, 0);
+                p.spawnParticle(Particle.DUST, at, 2, 0.12, 0, 0.12, 0, red);
+            }
+        }
     }
 
     private String stateDetail(Survivor v) {

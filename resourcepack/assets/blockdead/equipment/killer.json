@@ -1,0 +1,14 @@
+{
+ "layers": {
+  "humanoid": [
+   {
+    "texture": "blockdead:killer"
+   }
+  ],
+  "humanoid_leggings": [
+   {
+    "texture": "blockdead:killer"
+   }
+  ]
+ }
+}

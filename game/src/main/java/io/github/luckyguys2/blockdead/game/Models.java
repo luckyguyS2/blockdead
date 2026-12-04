@@ -3,6 +3,7 @@ package io.github.luckyguys2.blockdead.game;
 import io.github.luckyguys2.blockdead.api.ModuleContext;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.Consumable;
+import io.papermc.paper.datacomponent.item.Equippable;
 import io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -44,6 +45,22 @@ final class Models {
                 .sound(Key.key("blockdead", "silent"))
                 .hasConsumeParticles(false)
                 .build());
+        return stack;
+    }
+
+    /** 살인마 외형. slot: HEAD(가면 모델), CHEST/LEGS/FEET(작업복 장비 텍스처). */
+    static ItemStack outfit(org.bukkit.inventory.EquipmentSlot slot) {
+        ItemStack stack = new ItemStack(Material.PAPER);
+        stack.setData(DataComponentTypes.ITEM_NAME, Component.text("살인마"));
+        stack.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+        Equippable.Builder equip = Equippable.equippable(slot).dispensable(false).swappable(false);
+        if (slot == org.bukkit.inventory.EquipmentSlot.HEAD) {
+            stack.setData(DataComponentTypes.ITEM_MODEL, Key.key("blockdead", "killer_mask"));
+        } else {
+            stack.setData(DataComponentTypes.ITEM_MODEL, Key.key("blockdead", "killer_mask"));
+            equip.assetId(Key.key("blockdead", "killer"));
+        }
+        stack.setData(DataComponentTypes.EQUIPPABLE, equip.build());
         return stack;
     }
 
