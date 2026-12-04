@@ -322,6 +322,14 @@ public final class BlockDeadGame implements GameModule, Listener {
         }
     }
 
+    /** 팔 휘두르기 (좌클릭). 살인마의 기본 공격 런지. */
+    @EventHandler
+    public void onSwing(org.bukkit.event.player.PlayerAnimationEvent event) {
+        if (match != null && event.getAnimationType() == org.bukkit.event.player.PlayerAnimationType.ARM_SWING) {
+            match.onSwing(event.getPlayer());
+        }
+    }
+
     @EventHandler
     public void onFood(FoodLevelChangeEvent event) {
         if (lobby.inside(event.getEntity().getUniqueId())) {

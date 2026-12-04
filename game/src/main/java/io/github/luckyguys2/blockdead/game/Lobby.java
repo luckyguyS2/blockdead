@@ -555,8 +555,7 @@ final class Lobby {
 
     private void clearKiller(Player p) {
         if (p != null) {
-            p.getInventory().setArmorContents(null);
-            p.getInventory().setItemInMainHand(null);
+            p.getInventory().clear(); // 로비에서는 가진 것이 없다. 제단의 전기톱과 옷을 모두 치운다.
             AttributeInstance scale = p.getAttribute(Attribute.SCALE);
             if (scale != null) {
                 scale.removeModifier(scaleKey);

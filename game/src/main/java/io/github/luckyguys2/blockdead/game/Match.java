@@ -579,6 +579,7 @@ final class Match {
         tickMoves(now);
         tickUse(now);
         tickSaw(now);
+        tickLunge(now);
         tickBot(now);
         tickGenerators(now);
         tickKiller(now);
@@ -1304,10 +1305,7 @@ final class Match {
                     continue;
                 }
                 double roll = r.nextDouble();
-                if (roll < 0.05) {
-                    p.playSound(around(p, 8, 22), "blockdead:amb.creak", SoundCategory.AMBIENT, 0.9f,
-                            (float) r.nextDouble(0.8, 1.2));
-                } else if (roll < 0.08) {
+                if (roll < 0.04) {
                     p.playSound(around(p, 18, 30), "blockdead:amb.crow", SoundCategory.AMBIENT, 0.6f,
                             (float) r.nextDouble(0.9, 1.1));
                 }
@@ -1687,8 +1685,72 @@ final class Match {
         }
     }
 
+    // 원작 기본 공격: 휘두르면 짧게 앞으로 덮치고(런지), 맞히면 피를 닦느라 멈췄다가 한동안 느리고,
+    // 빗나가면 잠깐 느려진다.
+    private static final int LUNGE = 9;
+    private int lungeLeft;
+    private Vector lungeDir;
+    private int hitFreezeUntil;
+
+    void onSwing(Player p) {
+        if (!p.getUniqueId().equals(killer)) {
+            return;
+        }
+        int now = now();
+        // 우클릭(부수기, 시동) 중에 같이 일어나는 팔 휘두르기는 공격이 아니다
+        if (now < killerReady || stunned() || sawBusy() || carried != null || lungeLeft > 0
+                || moves.containsKey(killer) || p.isHandRaised() || using.getOrDefault(killer, false)) {
+            return;
+        }
+        lungeDir = p.getLocation().getDirection().setY(0);
+        if (lungeDir.lengthSquared() < 1e-4) {
+            return;
+        }
+        lungeDir.normalize();
+        lungeLeft = LUNGE;
+        sound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.7f);
+    }
+
+    private void tickLunge(int now) {
+        Player k = killerPlayer();
+        if (hitFreezeUntil > 0 && now >= hitFreezeUntil) {
+            hitFreezeUntil = 0;
+            if (k != null && !stunned() && !sawBusy()) {
+                k.setWalkSpeed(killerWalk());
+            }
+        }
+        if (lungeLeft <= 0 || k == null) {
+            return;
+        }
+        lungeLeft--;
+        Vector v = lungeDir.clone().multiply(0.42);
+        v.setY(Math.min(0, k.getVelocity().getY()));
+        k.setVelocity(v);
+        for (Survivor victim : survivors.values()) {
+            Player p = Bukkit.getPlayer(victim.id);
+            if (p == null || !chaseable(victim) || !p.getWorld().equals(k.getWorld())) {
+                continue;
+            }
+            Vector to = p.getLocation().toVector().subtract(k.getLocation().toVector());
+            double dy = Math.abs(to.getY());
+            to.setY(0);
+            if (to.lengthSquared() <= 2.3 * 2.3 && dy < 1.6 && k.hasLineOfSight(p)
+                    && (to.lengthSquared() < 0.4 || to.clone().normalize().dot(lungeDir) > 0.55)) {
+                lungeLeft = 0;
+                hit(k, p, victim);
+                return;
+            }
+        }
+        if (lungeLeft == 0) {
+            // 빗나감: 원작처럼 잠깐 느려지고 바로 다시 휘두를 수 없다
+            killerReady = now + 30;
+            k.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 1, false, false));
+        }
+    }
+
     private void hit(Player attacker, Player victim, Survivor v) {
         int now = now();
+        lungeLeft = 0;
         if (now < killerReady || carried != null || !v.active() || moves.containsKey(attacker.getUniqueId())) {
             return;
         }
@@ -1696,6 +1758,10 @@ final class Match {
         killerReady = now + cooldown;
         checks.remove(v.id);
         attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
+        // 맞히면 잠깐 멈춰 서서 무기의 피를 닦는다
+        attacker.setWalkSpeed(0f);
+        attacker.setVelocity(new Vector(0, Math.min(0, attacker.getVelocity().getY()), 0));
+        hitFreezeUntil = now + 8;
         victim.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 1, false, false));
         sound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 0.8f);
         flash(victim);
@@ -2032,11 +2098,12 @@ final class Match {
                 world.addPluginChunkTicket(cx, cz, ctx.plugin());
             }
         }
-        bot = ctx.track(spawnBot(world, at, s.killerScale()));
-        if (!keepInPeaceful(bot) && world.getDifficulty() == Difficulty.PEACEFUL) {
-            difficultyBefore = world.getDifficulty();
-            world.setDifficulty(Difficulty.EASY); // 평화로움에서는 몹이 바로 사라진다
+        // 평화로움에서는 몹이 사라지고 사람을 적으로 보지도 않는다. 경기 동안만 쉬움으로.
+        if (world.getDifficulty() == Difficulty.PEACEFUL) {
+            difficultyBefore = Difficulty.PEACEFUL;
+            world.setDifficulty(Difficulty.EASY);
         }
+        bot = ctx.track(spawnBot(world, at, s.killerScale()));
         org.bukkit.entity.Husk spawned = bot;
         ctx.runLater(() -> {
             if (!ended && (spawned == null || !spawned.isValid())) {
@@ -2150,6 +2217,16 @@ final class Match {
         } else if (target != null) {
             bot.setTarget(null);
             target = null;
+        }
+        // 공격은 플러그인이 직접: 가까이서 보이면 휘두른다
+        if (target instanceof Player tp && now >= botHitReady
+                && tp.getLocation().distanceSquared(bot.getLocation()) <= 2.2 * 2.2 && bot.hasLineOfSight(tp)) {
+            Survivor v = survivors.get(tp.getUniqueId());
+            bot.swingMainHand();
+            sound(bot.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.7f);
+            if (v != null) {
+                botHit(tp, v);
+            }
         }
         if (target == null && now % 10 == 0) {
             Player best = null;
