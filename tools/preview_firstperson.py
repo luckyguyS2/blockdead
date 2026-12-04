@@ -57,7 +57,15 @@ def render(name, out):
             u, v = np.meshgrid(np.linspace(0, 1, 160), np.linspace(0, 1, 160))
             p = np.array([o[i] + a[i] * u + b[i] * v for i in range(3)])
             p = rotate(p, e.get("rotation"))
-            view = ORIGIN[:, None, None] + (p - 8) / 16
+            q = (p - 8) / 16
+            disp = m.get("display", {}).get("firstperson_righthand", {})
+            sc = np.array(disp.get("scale", [1, 1, 1]), dtype=float)[:, None, None]
+            q = q * sc
+            rx, ry, rz = (math.radians(a) for a in disp.get("rotation", [0, 0, 0]))
+            for axis, ang in (("z", rz), ("y", ry), ("x", rx)):
+                q = rotate(q, {"origin": [0, 0, 0], "axis": axis, "angle": math.degrees(ang)})
+            tr = np.array(disp.get("translation", [0, 0, 0]), dtype=float)[:, None, None] / 16
+            view = ORIGIN[:, None, None] + q + tr
             vz = -view[2]
             ok = vz > 0.05
             sx = (W / 2 + f * view[0] / np.where(ok, vz, 1)).astype(int)

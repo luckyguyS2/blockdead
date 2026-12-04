@@ -83,11 +83,12 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
 
-def model(name, elements, textures_used):
+def model(name, elements, textures_used, first_person=None):
+    fp = first_person or FIRST_PERSON
     data = {
         "textures": {t: f"blockdead:item/{t}" for t in textures_used} | {"particle": f"blockdead:item/{textures_used[0]}"},
         "elements": elements,
-        "display": {"firstperson_righthand": FIRST_PERSON, "firstperson_lefthand": FIRST_PERSON,
+        "display": {"firstperson_righthand": fp, "firstperson_lefthand": fp,
                     "gui": {"rotation": [30, 225, 0], "scale": [0.35, 0.35, 0.35]}},
     }
     write(ROOT / "models" / "item" / f"{name}.json", data)
@@ -134,11 +135,41 @@ def cleaver(dy, dz):
     ]
 
 
+KILLER_TEX = ["killer_sleeve", "cuff", "glove", "handle", "blade"]
+KILLER_PERIOD = 16       # 내리찍기 한 번 틱 수
+KILLER_BASE = {"rotation": [0, -8, 0], "translation": [3, -1.5, 1], "scale": [0.72, 0.72, 0.72]}
+
+
+def killer_pose(rx, ty, tz):
+    """기본 자세에서 팔 전체를 X축으로 rx도 돌리고 위(ty), 앞(tz)으로 옮긴 1인칭 변환."""
+    b = KILLER_BASE
+    return {"rotation": [round(b["rotation"][0] + rx, 2), b["rotation"][1], b["rotation"][2]],
+            "translation": [b["translation"][0], round(b["translation"][1] + ty, 2), round(b["translation"][2] + tz, 2)],
+            "scale": b["scale"]}
+
+
+def chop(phase):
+    """0~1 한 번의 내리찍기: 천천히 치켜들고(0~0.45) 빠르게 내리찍고(0.45~0.6) 돌아온다."""
+    def ease(x):
+        return x * x * (3 - 2 * x)
+    if phase < 0.45:
+        k = ease(phase / 0.45)
+        return killer_pose(-38 * k, 2.5 * k, 1.5 * k)
+    if phase < 0.6:
+        k = ease((phase - 0.45) / 0.15)
+        return killer_pose(-38 + 88 * k, 2.5 - 5.5 * k, 1.5 - 4.5 * k)
+    k = ease((phase - 0.6) / 0.4)
+    return killer_pose(50 - 50 * k, -3 + 3 * k, -3 + 3 * k)
+
+
 def killer():
-    model("killer_weapon", arm(3, 0, 1, "killer_sleeve", "glove", 5) + cleaver(0, 1),
-          ["killer_sleeve", "cuff", "glove", "handle", "blade"])
-    model("killer_weapon_ready", arm(3, 2, 3, "killer_sleeve", "glove", 5) + cleaver(2, 3),
-          ["killer_sleeve", "cuff", "glove", "handle", "blade"])
+    elements = arm(3, 0, 1, "killer_sleeve", "glove", 4) + cleaver(0, 1)
+    model("killer_weapon", elements, KILLER_TEX, killer_pose(0, 0, 0))
+    entries = []
+    for i in range(KILLER_PERIOD):
+        name = f"killer_chop_{i:02d}"
+        model(name, elements, KILLER_TEX, chop(i / KILLER_PERIOD))
+        entries.append({"threshold": i, "model": ref(name)})
     # 3인칭: 무기만. 일반 손에 든 도구처럼 보이도록 세운다.
     write(ROOT / "models" / "item" / "killer_weapon_held.json", {
         "textures": {"handle": "blockdead:item/handle", "blade": "blockdead:item/blade", "particle": "blockdead:item/blade"},
@@ -147,8 +178,10 @@ def killer():
                     "thirdperson_lefthand": {"rotation": [0, 90, 0], "translation": [0, 2, 1], "scale": [0.9, 0.9, 0.9]},
                     "gui": {"rotation": [0, 90, 0], "scale": [0.8, 0.8, 0.8]}},
     })
+    chopping = {"type": "minecraft:range_dispatch", "property": "minecraft:use_cycle", "period": KILLER_PERIOD,
+                "entries": entries, "fallback": ref("killer_chop_00")}
     first_person = {"type": "minecraft:condition", "property": "minecraft:using_item",
-                    "on_true": ref("killer_weapon_ready"), "on_false": ref("killer_weapon")}
+                    "on_true": chopping, "on_false": ref("killer_weapon")}
     write(ROOT / "items" / "killer_weapon.json", {"model": {
         "type": "minecraft:select", "property": "minecraft:display_context",
         "cases": [{"when": ["firstperson_righthand", "firstperson_lefthand"], "model": first_person}],

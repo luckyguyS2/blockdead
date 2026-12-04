@@ -896,11 +896,13 @@ final class Match {
         if (now < c.appear()) {
             return;
         }
-        // 화면에 바늘이 그려진 뒤 누른 입력은 빨라야 다음 틱에 도착한다. 그 1틱과 핑만큼 되돌려 판정한다.
-        int effective = Math.max(c.appear(), now - 1 - Math.round(p.getPing() / 50f));
-        int pos = effective - c.appear();
-        // 첫 칸이 대성공, 그 뒤 3칸이 성공 (원작처럼 대성공은 구간 시작 부분).
-        int grade = pos == c.zone() ? 2 : pos > c.zone() && pos <= c.zone() + 3 ? 1 : -1;
+        // 화면의 바늘과 서버에 도착한 입력 사이에는 0~1틱의 들쭉날쭉한 지연이 있다.
+        // 그래서 한 칸씩 늦게 도착해도 같은 판정이 나오도록 판정 창을 한 칸 뒤로 넓힌다.
+        //   대성공: 대성공 칸 또는 그다음 틱에 도착
+        //   성공:   한 칸 일찍 도착, 또는 성공 칸(3칸) + 1틱
+        int pos = Math.max(c.appear(), now - Math.round(p.getPing() / 50f)) - c.appear();
+        int z = c.zone();
+        int grade = pos == z || pos == z + 1 ? 2 : pos == z - 1 || (pos >= z + 2 && pos <= z + 4) ? 1 : -1;
         resolve(p, c, grade);
     }
 

@@ -12,8 +12,127 @@
      "type": "minecraft:condition",
      "property": "minecraft:using_item",
      "on_true": {
-      "type": "minecraft:model",
-      "model": "blockdead:item/killer_weapon_ready"
+      "type": "minecraft:range_dispatch",
+      "property": "minecraft:use_cycle",
+      "period": 16,
+      "entries": [
+       {
+        "threshold": 0,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_00"
+        }
+       },
+       {
+        "threshold": 1,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_01"
+        }
+       },
+       {
+        "threshold": 2,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_02"
+        }
+       },
+       {
+        "threshold": 3,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_03"
+        }
+       },
+       {
+        "threshold": 4,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_04"
+        }
+       },
+       {
+        "threshold": 5,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_05"
+        }
+       },
+       {
+        "threshold": 6,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_06"
+        }
+       },
+       {
+        "threshold": 7,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_07"
+        }
+       },
+       {
+        "threshold": 8,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_08"
+        }
+       },
+       {
+        "threshold": 9,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_09"
+        }
+       },
+       {
+        "threshold": 10,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_10"
+        }
+       },
+       {
+        "threshold": 11,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_11"
+        }
+       },
+       {
+        "threshold": 12,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_12"
+        }
+       },
+       {
+        "threshold": 13,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_13"
+        }
+       },
+       {
+        "threshold": 14,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_14"
+        }
+       },
+       {
+        "threshold": 15,
+        "model": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_chop_15"
+        }
+       }
+      ],
+      "fallback": {
+       "type": "minecraft:model",
+       "model": "blockdead:item/killer_chop_00"
+      }
      },
      "on_false": {
       "type": "minecraft:model",
