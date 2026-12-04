@@ -38,12 +38,19 @@ def rotate(p, rot):
 
 
 def render(name, out):
-    m = json.loads((PACK / "blockdead" / "models" / "item" / f"{name}.json").read_text())
-    texs = {k: tex(v) for k, v in m["textures"].items()}
+    """name 은 쉼표로 여러 모델을 겹쳐 그릴 수 있다 (composite)."""
     f = (H / 2) / math.tan(math.radians(FOV / 2))
     img = np.zeros((H, W, 3), dtype=np.float32) + (120, 150, 200)
     img[H // 2:] = (90, 120, 60)
     depth = np.full((H, W), np.inf)
+    for one in name.split(","):
+        draw(one, img, depth, f)
+    Image.fromarray(img.clip(0, 255).astype(np.uint8)).save(out)
+
+
+def draw(name, img, depth, f):
+    m = json.loads((PACK / "blockdead" / "models" / "item" / f"{name}.json").read_text())
+    texs = {k: tex(v) for k, v in m["textures"].items() if v.startswith("blockdead:") or ":" in v}
     light = {"up": 1.0, "down": 0.55, "north": 0.75, "south": 0.9, "east": 0.7, "west": 0.7}
     for e in m["elements"]:
         (x1, y1, z1), (x2, y2, z2) = e["from"], e["to"]
@@ -77,7 +84,6 @@ def render(name, out):
                 if Z < depth[Y, X]:
                     depth[Y, X] = Z
                     img[Y, X] = C
-    Image.fromarray(img.clip(0, 255).astype(np.uint8)).save(out)
 
 
 if __name__ == "__main__":

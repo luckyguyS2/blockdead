@@ -48,6 +48,14 @@ final class Models {
         return stack;
     }
 
+    /** 살인마 손: 평소엔 오른손 망치 + 왼손 전기톱, 시동을 걸면 두 손으로 전기톱. 쿨타임 묶음으로 망치 던지기 동작을 낸다. */
+    static ItemStack killerHands() {
+        ItemStack stack = tool("killer_saw", "전기톱과 망치");
+        stack.setData(DataComponentTypes.USE_COOLDOWN, io.papermc.paper.datacomponent.item.UseCooldown
+                .useCooldown(0.05f).cooldownGroup(Key.key("blockdead", "hammer")).build());
+        return stack;
+    }
+
     /** 살인마 외형. slot: HEAD(가면 모델), CHEST/LEGS/FEET(작업복 장비 텍스처). */
     static ItemStack outfit(org.bukkit.inventory.EquipmentSlot slot) {
         ItemStack stack = new ItemStack(Material.PAPER);

@@ -51,15 +51,132 @@
       }
      },
      "on_false": {
-      "type": "minecraft:model",
-      "model": "blockdead:item/killer_saw"
+      "type": "minecraft:composite",
+      "models": [
+       {
+        "type": "minecraft:model",
+        "model": "blockdead:item/killer_fp_saw_side"
+       },
+       {
+        "type": "minecraft:model",
+        "model": "blockdead:item/killer_fp_arm_right"
+       },
+       {
+        "type": "minecraft:range_dispatch",
+        "property": "minecraft:cooldown",
+        "entries": [
+         {
+          "threshold": 0,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer"
+          }
+         },
+         {
+          "threshold": 0.4,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_11"
+          }
+         },
+         {
+          "threshold": 0.4375,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_10"
+          }
+         },
+         {
+          "threshold": 0.475,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_9"
+          }
+         },
+         {
+          "threshold": 0.5125,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_8"
+          }
+         },
+         {
+          "threshold": 0.55,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_7"
+          }
+         },
+         {
+          "threshold": 0.5875,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_6"
+          }
+         },
+         {
+          "threshold": 0.625,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_5"
+          }
+         },
+         {
+          "threshold": 0.6625,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_4"
+          }
+         },
+         {
+          "threshold": 0.7,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_3"
+          }
+         },
+         {
+          "threshold": 0.7375,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_2"
+          }
+         },
+         {
+          "threshold": 0.775,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_1"
+          }
+         },
+         {
+          "threshold": 0.8125,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer_0"
+          }
+         },
+         {
+          "threshold": 0.85,
+          "model": {
+           "type": "minecraft:model",
+           "model": "blockdead:item/killer_fp_hammer"
+          }
+         }
+        ],
+        "fallback": {
+         "type": "minecraft:model",
+         "model": "blockdead:item/killer_fp_hammer"
+        }
+       }
+      ]
      }
     }
    }
   ],
   "fallback": {
    "type": "minecraft:model",
-   "model": "blockdead:item/killer_saw_held"
+   "model": "blockdead:item/killer_hammer_held"
   }
  }
 }
