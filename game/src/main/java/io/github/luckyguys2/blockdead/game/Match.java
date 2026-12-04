@@ -582,11 +582,13 @@ final class Match {
             NamedTextColor color = v.state == State.ESCAPED ? NamedTextColor.GREEN
                     : v.state == State.DEAD ? NamedTextColor.RED : NamedTextColor.GRAY;
             String label = v.state == State.ESCAPED ? "탈출" : v.state == State.DEAD ? "희생" : "중단";
-            results.add(text(v.name + "  ", NamedTextColor.WHITE).append(text(label, color)));
+            results.add(text(v.name + "  ", NamedTextColor.WHITE).append(text(label, color))
+                    .append(text("  " + scoreLine(v.id, false), NamedTextColor.GRAY)));
         }
         if (killer != null) {
             results.add(text(killerName + "  ", NamedTextColor.WHITE)
-                    .append(text("살인마 · 희생 " + dead + "명 · 갈고리 " + hookCount + "회", NamedTextColor.RED)));
+                    .append(text("살인마 · 희생 " + dead + "명 · 갈고리 " + hookCount + "회", NamedTextColor.RED))
+                    .append(text("  " + scoreLine(killer, true), NamedTextColor.GRAY)));
         }
         results.add(text("발전기 " + doneCount + "/" + required + " · " + (seconds / 60) + "분 " + (seconds % 60) + "초",
                 NamedTextColor.GRAY));
@@ -705,6 +707,14 @@ final class Match {
         }
         tickGates();
         tickProps(now);
+        tickMori(now);
+        if (chased != null && survivors.containsKey(chased)) {
+            score(chased, BOLD, 10 * DT);
+            score(killer, HUNT, 15 * DT);
+        }
+        if (ruinActive() || noedActive) {
+            score(killer, DEV, 5 * DT);
+        }
         tickSkillChecks(now);
         tickHeartbeats(now);
         redStain(now);
@@ -760,8 +770,12 @@ final class Match {
                     closeHatch(p);
                     continue;
                 }
-                if (raised && !was && pick != null && !stunned() && !sawBusy()) {
-                    carryBot(p, pick);
+                if (raised && !was && pick != null && !stunned() && !sawBusy() && moriVictim == null) {
+                    if (moriAllowed(pick)) {
+                        startMori(p, pick);
+                    } else {
+                        carryBot(p, pick);
+                    }
                     continue;
                 }
                 if (sawBusy()) {
@@ -888,7 +902,7 @@ final class Match {
                     || other.state == State.HOOKED) || other.locker >= 0) {
                 continue;
             }
-            Player o = Bukkit.getPlayer(other.id);
+            org.bukkit.entity.LivingEntity o = bodyOf(other);
             if (o == null) {
                 continue;
             }
@@ -968,6 +982,14 @@ final class Match {
                 g.regressing = false;
                 boolean proven = repairers.size() >= 2 && repairers.stream().anyMatch(p -> has(p.getUniqueId(), Perk.PROVE_THYSELF));
                 g.progress += rate(workers) * (proven ? 1.15 : 1) * DT;
+                for (Player rp : repairers) {
+                    score(rp.getUniqueId(), OBJ, 1250 * DT / s.repairSeconds());
+                }
+                for (Survivor bv : survivors.values()) {
+                    if (bv.bot != null && bv.bot.repairGen == i && chaseable(bv)) {
+                        score(bv.id, OBJ, 1250 * DT / s.repairSeconds());
+                    }
+                }
                 // 공구상자: 들고 고치는 사람마다 50% 더 (사용량이 줄어든다)
                 for (Player rp : repairers) {
                     Survivor rv = survivors.get(rp.getUniqueId());
@@ -1071,6 +1093,7 @@ final class Match {
             custom(g.center(), "gen.kick", SoundCategory.BLOCKS, 2f, 1f);
             damaged(g);
             ctx.event("발전기 부숨");
+            score(killer, BRUT, 100);
         } else {
             Pallet pallet = pallets.get(Integer.parseInt(key.substring(7)));
             pallet.broken = true;
@@ -1080,6 +1103,7 @@ final class Match {
             pallet.model = null;
             sound(pallet.center(), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 1f);
             ctx.event("판자 부숨");
+            score(killer, BRUT, 100);
         }
     }
 
@@ -1138,6 +1162,7 @@ final class Match {
                 }
                 if (!healers.isEmpty()) {
                     v.heal += rate(healers.size()) * mangled * DT;
+                    healers.forEach(h -> score(h.getUniqueId(), ALT, 1000 * DT / s.healSeconds()));
                     healers.forEach(h -> maybeSkillCheck(h, "player:" + v.id, now));
                     if (v.heal >= s.healSeconds()) {
                         v.heal = 0;
@@ -1151,6 +1176,7 @@ final class Match {
                 List<Player> healers = helpers(v, p);
                 if (!healers.isEmpty()) {
                     v.heal += rate(healers.size()) * DT;
+                    healers.forEach(h -> score(h.getUniqueId(), ALT, 1000 * DT / s.healSeconds()));
                     healers.forEach(h -> maybeSkillCheck(h, "player:" + v.id, now));
                     if (v.heal >= s.healSeconds()) {
                         v.heal = 0;
@@ -1262,8 +1288,12 @@ final class Match {
                 anyOpen = true;
                 continue;
             }
-            if (!holders("gate:" + i, null).isEmpty()) {
+            List<Player> openers = holders("gate:" + i, null);
+            if (!openers.isEmpty()) {
                 gate.progress += DT;
+                openers.forEach(op -> score(op.getUniqueId(), OBJ, 1250 * DT / s.gateSeconds()));
+            }
+            {
                 if (gate.progress >= s.gateSeconds()) {
                     gate.done = true;
                     anyOpen = true;
@@ -1296,6 +1326,7 @@ final class Match {
                     p.showTitle(Title.title(text("탈출 성공", NamedTextColor.GREEN), Component.empty()));
                     broadcast(text(v.name + " 님이 탈출했습니다", NamedTextColor.GREEN));
                     ctx.event("탈출: " + v.name);
+                    score(v.id, SURV, 5000);
                     break;
                 }
             }
@@ -1819,7 +1850,7 @@ final class Match {
         change(pallet.gap.clone().add(0, 1, 0), Material.BARRIER);
         Models.pallet(pallet.model, pallet.spanX, true);
         sound(pallet.center(), Sound.BLOCK_WOODEN_DOOR_CLOSE, 2f, 0.5f);
-        ctx.event("판자 내림: " + p.getName());
+        ctx.event("판자 내림: " + (p == null ? "봇" : p.getName()));
         stunBot(pallet.center());
         Player k = killerPlayer();
         if (k != null && k.getWorld().equals(world) && flat(k.getLocation(), pallet.center()) <= 1.7 * 1.7) {
@@ -1862,8 +1893,11 @@ final class Match {
         sound(k.getLocation(), Sound.ITEM_SHIELD_BREAK, 1.6f, 0.6f);
         sound(k.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.6f, 0.7f);
         k.getWorld().spawnParticle(Particle.CRIT, k.getEyeLocation(), 25, 0.4, 0.3, 0.4, 0.2);
-        notice(by, text("살인마 기절!", NamedTextColor.GOLD));
-        by.playSound(by, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8f, 1.4f);
+        if (by != null) {
+            notice(by, text("살인마 기절!", NamedTextColor.GOLD));
+            by.playSound(by, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8f, 1.4f);
+            score(by.getUniqueId(), BOLD, 1000);
+        }
     }
 
     /** 원작의 버튼 안내처럼, 판자나 창틀 가까이 가면 스페이스로 무엇을 하는지 잠깐 알려 준다. */
@@ -2148,6 +2182,7 @@ final class Match {
 
     /** 기본 공격이 맞았을 때 살인마 쪽: 쿨타임 동안 느려지고, 잠깐 멈춰 피를 닦고, 망치를 던졌다 받는다. */
     private void killerLanded(Player attacker, int now) {
+        score(attacker.getUniqueId(), BRUT, 300);
         int cooldown = (int) Math.round(s.hitCooldown() * 20);
         killerReady = now + cooldown;
         attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
@@ -2158,7 +2193,11 @@ final class Match {
     }
 
     private void pickUp(Player k, Player target, Survivor v) {
-        if (carried != null || v.state != State.DYING) {
+        if (carried != null || v.state != State.DYING || moriVictim != null) {
+            return;
+        }
+        if (moriAllowed(v)) {
+            startMori(k, v);
             return;
         }
         carry(k, target, v);
@@ -2277,6 +2316,7 @@ final class Match {
         world.spawnParticle(Particle.DUST, shoulder, 30, 0.2, 0.2, 0.2, 0,
                 new Particle.DustOptions(Color.fromRGB(140, 0, 0), 1.4f));
         ctx.event("갈고리: " + v.name + " " + v.hookStage + "번째");
+        score(killer, SAC, 500);
         Player hooker = killerPlayer();
         if (hooker != null) {
             if (killerHas(Perk.BBQ)) {
@@ -2380,10 +2420,12 @@ final class Match {
         if (t >= 50) {
             int hook = v.hook;
             removeLegs(v);
-            brokenHooks.add(hook);
-            hookRepairAt.put(hook, now() + 20 * 60);
-            Models.set(hookModels.get(hook), "hook_broken");
-            sound(hooks.get(hook), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 0.6f);
+            if (!basementHook(hook)) {
+                brokenHooks.add(hook);
+                hookRepairAt.put(hook, now() + 20 * 60);
+                Models.set(hookModels.get(hook), "hook_broken");
+                sound(hooks.get(hook), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 0.6f);
+            }
             v.sacrificeAt = 0;
             v.hook = -1;
             die(v, "희생");
@@ -2440,6 +2482,9 @@ final class Match {
         broadcast(text(by == null ? v.name + " 님이 혼자 빠져나왔습니다" : by + " 님이 " + v.name + " 님을 구출했습니다",
                 NamedTextColor.GREEN));
         ctx.event("구출: " + v.name);
+        if (rescuer != null) {
+            score(rescuer.getUniqueId(), ALT, 1500);
+        }
     }
 
     private static void removeLegs(Survivor v) {
@@ -2506,6 +2551,9 @@ final class Match {
             sound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.6f, 1.2f);
         }
         broadcast(text(v.name + " 님이 사망했습니다 (" + reason + ")", NamedTextColor.DARK_RED));
+        if ("희생".equals(reason) || "처형".equals(reason)) {
+            score(killer, SAC, "처형".equals(reason) ? 1500 : 1000);
+        }
         ctx.event("사망: " + v.name + " " + reason);
     }
 
@@ -2533,6 +2581,105 @@ final class Match {
     }
 
 
+
+
+    // ------------------------------------------------------------------ 3차: 점수, 처형
+
+    // 점수 분류 (원작 블러드포인트): 생존자 목표/생존/이타심/대담함, 살인마 잔혹함/교활함/사냥/희생
+    private static final int OBJ = 0, SURV = 1, ALT = 2, BOLD = 3;
+    private static final int BRUT = 0, DEV = 1, HUNT = 2, SAC = 3;
+    private static final String[] SURVIVOR_CATS = {"목표", "생존", "이타심", "대담함"};
+    private static final String[] KILLER_CATS = {"잔혹함", "교활함", "사냥", "희생"};
+    private final Map<UUID, double[]> points = new HashMap<>();
+
+    private void score(UUID id, int category, double amount) {
+        if (id == null || ended) {
+            return;
+        }
+        double[] p = points.computeIfAbsent(id, k -> new double[4]);
+        // 원작처럼 분류마다 8000 까지
+        p[category] = Math.min(8000, p[category] + amount);
+    }
+
+    private String scoreLine(UUID id, boolean killerSide) {
+        double[] p = points.getOrDefault(id, new double[4]);
+        String[] names = killerSide ? KILLER_CATS : SURVIVOR_CATS;
+        StringBuilder b = new StringBuilder();
+        long total = 0;
+        for (int i = 0; i < 4; i++) {
+            long v = Math.round(p[i]);
+            total += v;
+            b.append(names[i]).append(' ').append(v).append(i < 3 ? " · " : "");
+        }
+        return b.append(" = ").append(total).append(" BP").toString();
+    }
+
+    private UUID moriVictim;
+    private int moriAt;
+
+    /** 원작 처형: 마지막 갈고리(세 번째에 걸리면 죽는) 상태이거나 마지막 남은 생존자가 쓰러져 있으면 직접 처형한다. */
+    private boolean moriAllowed(Survivor v) {
+        if (v.state != State.DYING) {
+            return false;
+        }
+        long alive = survivors.values().stream().filter(x -> x.state.alive()).count();
+        return v.hookStage >= 2 || (alive == 1 && survivors.size() > 1);
+    }
+
+    private void startMori(Player k, Survivor v) {
+        moriVictim = v.id;
+        moriAt = now();
+        k.setWalkSpeed(0f);
+        k.setVelocity(new Vector());
+        cancelSaw(k);
+        customOn(k, "power.saw_rev", 2.5f, 0.9f);
+        k.showTitle(Title.title(Component.empty(), text("처형", NamedTextColor.DARK_RED),
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(2000), Duration.ofMillis(300))));
+        Player p = Bukkit.getPlayer(v.id);
+        if (p != null) {
+            p.showTitle(Title.title(text("처형", NamedTextColor.DARK_RED), Component.empty()));
+        }
+        broadcast(text(killerName + " 님이 " + v.name + " 님을 처형합니다", NamedTextColor.DARK_RED));
+    }
+
+    /** 처형 연출: 전기톱 시동 → 내리그어 피 → 쓰러진다 (2.5초). 그동안 살인마는 움직이지 못한다. */
+    private void tickMori(int now) {
+        if (moriVictim == null) {
+            return;
+        }
+        Survivor v = survivors.get(moriVictim);
+        Player k = killerPlayer();
+        org.bukkit.entity.LivingEntity body = bodyOf(v);
+        if (v == null || k == null || body == null || v.state != State.DYING) {
+            moriVictim = null;
+            if (k != null) {
+                k.setWalkSpeed(killerWalk());
+            }
+            return;
+        }
+        int t = now - moriAt;
+        k.setVelocity(new Vector(0, Math.min(0, k.getVelocity().getY()), 0));
+        Location chest = body.getLocation().add(0, 0.4, 0);
+        if (t == 20) {
+            stopSawSounds();
+            customOn(k, "power.saw_run", 2.5f, 1f);
+            killerMotion(k, "saw_hit", 30);
+        }
+        if (t >= 20 && t < 46 && t % 2 == 0) {
+            world.spawnParticle(Particle.BLOCK, chest, 12, 0.25, 0.2, 0.25, 0, Material.REDSTONE_BLOCK.createBlockData());
+            world.spawnParticle(Particle.DUST, chest, 10, 0.3, 0.2, 0.3, 0, new Particle.DustOptions(Color.fromRGB(150, 0, 0), 1.6f));
+            if (t % 6 == 0) {
+                sound(chest, Sound.ENTITY_PLAYER_HURT, 1.4f, 0.6f);
+            }
+        }
+        if (t >= 50) {
+            stopSawSounds();
+            customOn(k, "power.saw_hit", 2f, 0.9f);
+            moriVictim = null;
+            k.setWalkSpeed(killerWalk());
+            die(v, "처형");
+        }
+    }
 
     // ------------------------------------------------------------------ 2차: 상태 이상, 토템, 상자와 아이템, 해치
 
@@ -2778,6 +2925,7 @@ final class Match {
                     int roll = ThreadLocalRandom.current().nextInt(100);
                     Item item = roll < 30 ? Item.FLASHLIGHT : roll < 60 ? Item.MEDKIT : roll < 90 ? Item.TOOLBOX : Item.KEY;
                     giveItem(v, p, item);
+                    score(v.id, OBJ, 250);
                 }
             }
         }
@@ -2848,13 +2996,16 @@ final class Match {
     }
 
     private void breakTotem(Totem t, Player by) {
+        breakTotem(t, survivors.get(by.getUniqueId()), by);
+    }
+
+    private void breakTotem(Totem t, Survivor v, Player by) {
         t.broken = true;
         Models.set(t.model, "totem_broken");
         unchange(t.at);
         sound(t.at, Sound.ENTITY_SKELETON_DEATH, 1.2f, 0.6f);
         world.spawnParticle(Particle.LARGE_SMOKE, t.at.clone().add(0.5, 0.6, 0.5), 20, 0.3, 0.4, 0.3, 0.02);
-        Survivor v = survivors.get(by.getUniqueId());
-        if (v != null && has(v.id, Perk.INNER_STRENGTH)) {
+        if (v != null && by != null && has(v.id, Perk.INNER_STRENGTH)) {
             v.innerReady = true;
             notice(by, text("내면의 힘: 다쳤을 때 로커에 10초 숨으면 치료됩니다", NamedTextColor.AQUA));
         }
@@ -2874,10 +3025,13 @@ final class Match {
             } else {
                 broadcast(text("저주 토템이 정화되었습니다: 폐허가 풀렸습니다", NamedTextColor.AQUA));
             }
-        } else {
+        } else if (by != null) {
             notice(by, text("토템을 정화했습니다", NamedTextColor.GRAY));
         }
-        ctx.event("토템 정화: " + by.getName());
+        if (v != null) {
+            ctx.event("토템 정화: " + v.name);
+            score(v.id, OBJ, 1000);
+        }
     }
 
     private void giveItem(Survivor v, Player p, Item item) {
@@ -2960,6 +3114,7 @@ final class Match {
                     k.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 50, 0, false, false));
                     sound(k.getLocation(), Sound.ENTITY_PLAYER_HURT_ON_FIRE, 1f, 1.6f);
                     notice(p, text("눈부심!", NamedTextColor.GOLD));
+                    score(v.id, BOLD, 1500);
                     if (carried != null && k.equals(carrier)) {
                         Survivor freed = survivors.get(carried);
                         Player fp = Bukkit.getPlayer(carried);
@@ -3043,6 +3198,7 @@ final class Match {
         p.showTitle(Title.title(text("탈출 성공", NamedTextColor.GREEN), text(how, NamedTextColor.GRAY)));
         broadcast(text(v.name + " 님이 " + how + "로 탈출했습니다", NamedTextColor.GREEN));
         ctx.event("탈출: " + v.name + " (" + how + ")");
+        score(v.id, SURV, 5000);
         if (hatchOpen && "해치".equals(how)) {
             hatchOpen = false;
             hatchClosed = true;
@@ -3066,6 +3222,9 @@ final class Match {
         int nextSwing;
         int steps;
         boolean lastTeleport;
+        /** 남을 구출하는 진행(초), 치료받는 동안 멈춰 있는 틱. */
+        double rescueWork;
+        int holdStillUntil;
         String lastPoint = "";
     }
 
@@ -3147,14 +3306,25 @@ final class Match {
                     world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.8, 0), 2, 0.15, 0.2, 0.15, 0,
                             Material.REDSTONE_BLOCK.createBlockData());
                 }
-                double speed = RUN * (now < b.hasteUntil ? 1.5 : 1.0);
+                double speed = RUN * (now < b.hasteUntil || now < v.protectedUntil ? 1.5 : 1.0);
+                botHelped(v, now);
+                if (now < b.holdStillUntil && !threatened) {
+                    return;
+                }
                 if (threatened && k != null) {
                     b.repairGen = -1;
+                    b.rescueWork = 0;
+                    botPallet(v, k);
                     if (now >= b.nextPlan || b.pathAt >= b.path.size()) {
                         planFlee(b, k.getLocation());
                         b.nextPlan = now + 20;
                     }
                     stepBot(b, speed);
+                    return;
+                }
+                if (botEscape(v, now, speed) || botRescue(v, now, speed) || botHeal(v, now, speed)
+                        || botTotem(v, now, speed)) {
+                    b.repairGen = -1;
                     return;
                 }
                 Spot g = b.repairGen >= 0 ? gens.get(b.repairGen) : null;
@@ -3217,6 +3387,9 @@ final class Match {
             }
             case DYING -> {
                 b.repairGen = -1;
+                if (botHelped(v, now)) {
+                    return;
+                }
                 v.bleedLeft -= DT;
                 if (v.bleedLeft <= 0) {
                     die(v, "출혈");
@@ -3245,6 +3418,16 @@ final class Match {
                 if (at.distanceSquared(spot) > 0.01) {
                     b.body.teleport(spot);
                 }
+                List<Player> savers = holders("player:" + v.id, v.id);
+                if (!savers.isEmpty()) {
+                    v.rescue += DT;
+                    if (v.rescue >= s.rescueSeconds()) {
+                        Player saver = savers.get(0);
+                        unhookBot(v, saver.getName(), saver.getUniqueId());
+                    }
+                    return;
+                }
+                v.rescue = 0;
                 if (v.hookStage >= 2) {
                     animateLegs(v, spot, now);
                     // 버티기 스킬 체크: 가끔 놓친다
@@ -3427,6 +3610,7 @@ final class Match {
         world.spawnParticle(Particle.DUST, shoulder, 30, 0.2, 0.2, 0.2, 0,
                 new Particle.DustOptions(Color.fromRGB(140, 0, 0), 1.4f));
         ctx.event("갈고리: " + v.name + " " + v.hookStage + "번째");
+        score(killer, SAC, 500);
         if (killerHas(Perk.POP)) {
             popUntil = now() + 20 * 45;
         }
@@ -3439,6 +3623,288 @@ final class Match {
             enterStruggle(v, null);
         }
         broadcast(text(v.name + " 님이 갈고리에 걸렸습니다 (" + v.hookStage + "단계)", NamedTextColor.RED));
+    }
+
+
+    // ---------------- 생존자 봇: 구출, 치료, 토템, 판자, 탈출
+
+    /** 목표 근처(near 칸)까지 걸어간다. 도착하면 true. */
+    private boolean botGo(SBot b, Location target, double near, double speed, int now) {
+        Location at = b.body.getLocation();
+        if (flat(at, target) <= near * near && Math.abs(at.getY() - target.getY()) < 2.2) {
+            b.path.clear();
+            face(b.body, target);
+            return true;
+        }
+        if (now >= b.nextPlan || b.pathAt >= b.path.size()) {
+            planTo(b, target);
+            b.nextPlan = now + 30;
+        }
+        stepBot(b, speed);
+        return false;
+    }
+
+    private boolean killerNear(Location at, double range) {
+        Player k = killerPlayer();
+        return k != null && k.getWorld().equals(at.getWorld()) && k.getLocation().distanceSquared(at) < range * range;
+    }
+
+    /** 사람이 봇을 치료하는 중이면 봇은 멈춰 있고 치료가 쌓인다. */
+    private boolean botHelped(Survivor v, int now) {
+        List<Player> healers = holders("player:" + v.id, v.id);
+        if (healers.isEmpty() || !(v.state == State.INJURED || v.state == State.DYING)) {
+            return false;
+        }
+        v.bot.holdStillUntil = now + 6;
+        v.heal += rate(healers.size()) * DT;
+        healers.forEach(h -> score(h.getUniqueId(), ALT, 1000 * DT / s.healSeconds()));
+        if (v.heal >= s.healSeconds()) {
+            healOneState(v);
+        }
+        return true;
+    }
+
+    /** 한 단계 치료 (쓰러짐 → 부상, 부상 → 건강). 사람과 봇 모두. */
+    private void healOneState(Survivor v) {
+        v.heal = 0;
+        Player p = Bukkit.getPlayer(v.id);
+        if (v.state == State.DYING) {
+            v.state = State.INJURED;
+            if (p != null) {
+                p.setPose(Pose.STANDING, false);
+                p.setWalkSpeed(WALK);
+            } else if (v.bot != null && v.bot.body != null) {
+                v.bot.body.setPose(Pose.STANDING, false);
+            }
+            broadcast(text(v.name + " 님이 일어났습니다", NamedTextColor.GREEN));
+        } else if (v.state == State.INJURED) {
+            v.state = State.HEALTHY;
+            v.mangled = false;
+            if (p != null) {
+                notice(p, text("치료 완료", NamedTextColor.GREEN));
+            }
+        }
+    }
+
+    private boolean botEscape(Survivor v, int now, double speed) {
+        SBot b = v.bot;
+        if (hatchOpen && hatchAt != null) {
+            Location h = hatchAt.clone().add(0.5, 0, 0.5);
+            if (botGo(b, h, 0.8, speed, now)) {
+                escapeBot(v, "해치");
+            }
+            return true;
+        }
+        if (!powered) {
+            return false;
+        }
+        Spot open = null;
+        for (Spot g : gates) {
+            if (g.done) {
+                open = g;
+            }
+        }
+        if (open != null) {
+            Location exit = open.exit != null ? open.exit : open.center();
+            if (botGo(b, exit, Math.max(1.0, s.escapeRadius() - 0.5), speed, now)
+                    || escaped(b.body.getLocation(), open, s.escapeRadius() * s.escapeRadius())) {
+                escapeBot(v, "탈출구");
+            }
+            return true;
+        }
+        Spot best = null;
+        for (Spot g : gates) {
+            if (best == null || g.center().distanceSquared(b.body.getLocation()) < best.center().distanceSquared(b.body.getLocation())) {
+                best = g;
+            }
+        }
+        if (best == null) {
+            return false;
+        }
+        if (botGo(b, best.center(), 1.6, speed, now)) {
+            best.progress += DT;
+            score(v.id, OBJ, 1250 * DT / s.gateSeconds());
+            if (now % 15 == 0) {
+                b.body.swingMainHand();
+            }
+        }
+        return true;
+    }
+
+    private void escapeBot(Survivor v, String how) {
+        v.state = State.ESCAPED;
+        removeBotBody(v);
+        broadcast(text(v.name + " 님이 " + how + "로 탈출했습니다", NamedTextColor.GREEN));
+        ctx.event("탈출: " + v.name + " (" + how + ")");
+        score(v.id, SURV, 5000);
+        if ("해치".equals(how) && hatchOpen) {
+            hatchOpen = false;
+            hatchClosed = true;
+            Models.set(hatchModel, "hatch");
+        }
+    }
+
+    private boolean botRescue(Survivor v, int now, double speed) {
+        SBot b = v.bot;
+        Survivor target = null;
+        double best = 60 * 60;
+        for (Survivor o : survivors.values()) {
+            if (o == v || o.state != State.HOOKED || o.sacrificeAt > 0 || o.hook < 0) {
+                continue;
+            }
+            Location spot = hookSpot(o.hook);
+            if (killerNear(spot, 10)) {
+                continue;
+            }
+            double d = spot.distanceSquared(b.body.getLocation());
+            if (d < best) {
+                best = d;
+                target = o;
+            }
+        }
+        if (target == null) {
+            b.rescueWork = 0;
+            return false;
+        }
+        Location spot = hookSpot(target.hook);
+        if (botGo(b, spot, 1.4, speed, now)) {
+            b.rescueWork += DT;
+            if (now % 10 == 0) {
+                b.body.swingMainHand();
+            }
+            if (b.rescueWork >= s.rescueSeconds()) {
+                b.rescueWork = 0;
+                Player tp = Bukkit.getPlayer(target.id);
+                if (target.bot != null) {
+                    unhookBot(target, v.name, v.id);
+                } else if (tp != null) {
+                    unhook(target, tp, null);
+                    broadcast(text(v.name + " 님이 " + target.name + " 님을 구출했습니다", NamedTextColor.GREEN));
+                    score(v.id, ALT, 1500);
+                }
+            }
+        }
+        return true;
+    }
+
+    private void unhookBot(Survivor v, String by, UUID rescuer) {
+        v.state = State.INJURED;
+        v.heal = 0;
+        v.rescue = 0;
+        removeLegs(v);
+        Location spot = hookSpot(v.hook);
+        v.hook = -1;
+        SBot b = v.bot;
+        Location ground = spot.clone();
+        for (int dy = 0; dy >= -3; dy--) {
+            if (BotNav.standable(world, ground.getBlockX(), spot.getBlockY() + dy, ground.getBlockZ())) {
+                ground.setY(spot.getBlockY() + dy);
+                break;
+            }
+        }
+        b.body.teleport(ground);
+        b.body.setPose(Pose.STANDING, false);
+        b.path.clear();
+        v.protectedUntil = now() + UNHOOK_PROTECTION;
+        b.hasteUntil = now() + 40;
+        sound(ground, Sound.ENTITY_PLAYER_HURT, 1f, 1.1f);
+        broadcast(text(by + " 님이 " + v.name + " 님을 구출했습니다", NamedTextColor.GREEN));
+        ctx.event("구출: " + v.name);
+        score(rescuer, ALT, 1500);
+    }
+
+    private boolean botHeal(Survivor v, int now, double speed) {
+        SBot b = v.bot;
+        if (v.state != State.HEALTHY) {
+            return false;
+        }
+        Survivor target = null;
+        double best = 24 * 24;
+        for (Survivor o : survivors.values()) {
+            org.bukkit.entity.LivingEntity ob = bodyOf(o);
+            if (o == v || ob == null || !(o.state == State.DYING || o.state == State.INJURED) || o.locker >= 0) {
+                continue;
+            }
+            if (killerNear(ob.getLocation(), 12)) {
+                continue;
+            }
+            double d = ob.getLocation().distanceSquared(b.body.getLocation());
+            if (d < best) {
+                best = d;
+                target = o;
+            }
+        }
+        if (target == null) {
+            return false;
+        }
+        org.bukkit.entity.LivingEntity tb = bodyOf(target);
+        if (botGo(b, tb.getLocation(), 1.3, speed, now)) {
+            if (target.bot != null) {
+                target.bot.holdStillUntil = now + 6;
+            }
+            target.heal += rate(1) * DT;
+            score(v.id, ALT, 1000 * DT / s.healSeconds());
+            if (now % 12 == 0) {
+                b.body.swingMainHand();
+            }
+            if (target.heal >= s.healSeconds()) {
+                healOneState(target);
+            }
+        }
+        return true;
+    }
+
+    private boolean botTotem(Survivor v, int now, double speed) {
+        SBot b = v.bot;
+        Totem target = null;
+        double best = Double.MAX_VALUE;
+        for (Totem t : totems) {
+            if (t.broken) {
+                continue;
+            }
+            double d = t.at.distanceSquared(b.body.getLocation());
+            double reach = t.hex ? 40 : 10;
+            if (d < reach * reach && d < best) {
+                best = d;
+                target = t;
+            }
+        }
+        if (target == null) {
+            return false;
+        }
+        Location at = target.at.clone().add(0.5, 0, 0.5);
+        if (botGo(b, at, 1.6, speed, now)) {
+            target.cleanse += DT;
+            if (now % 10 == 0) {
+                b.body.swingMainHand();
+                sound(target.at, Sound.ENTITY_SKELETON_STEP, 0.7f, 0.6f);
+            }
+            if (target.cleanse >= CLEANSE_SECONDS) {
+                breakTotem(target, v, null);
+            }
+        }
+        return true;
+    }
+
+    /** 쫓기다 살인마가 바로 뒤(3.5칸)에 있고 세워진 판자가 옆에 있으면 내린다. */
+    private void botPallet(Survivor v, Player k) {
+        Location at = v.bot.body.getLocation();
+        if (k.getLocation().distanceSquared(at) > 3.5 * 3.5) {
+            return;
+        }
+        for (Pallet pallet : pallets) {
+            if (!pallet.down && !pallet.broken && flat(at, pallet.center()) <= 1.8 * 1.8) {
+                dropPallet(null, pallet);
+                // 판자(보이지 않는 벽) 안에 끼지 않게 살인마 반대쪽으로 밀어 낸다
+                double side = Math.signum(at.toVector().subtract(pallet.center().toVector()).dot(pallet.travel()));
+                Location out = pallet.center().add(pallet.travel().multiply(side == 0 ? 1 : side * 1.1));
+                out.setY(at.getY());
+                v.bot.body.teleport(out);
+                v.bot.path.clear();
+                v.bot.nextPlan = now();
+                return;
+            }
+        }
     }
 
     /** 진단: 봇 상태 한 줄씩. */
@@ -3561,6 +4027,11 @@ final class Match {
                 hookAuras.remove(i);
             }
         }
+    }
+
+    /** 지하실 갈고리: 땅보다 한참 아래. 원작처럼 희생돼도 부서지지 않는다. */
+    private boolean basementHook(int hook) {
+        return arenaCenter != null && hooks.get(hook).getY() < arenaCenter.getY() - 2.5;
     }
 
     private boolean hookTaken(int hook) {
@@ -3857,6 +4328,7 @@ final class Match {
                     endSprint(k, now, sawCool(SAW_COOL_HIT));
                     killerMotion(k, "saw_hit", sawCool(SAW_COOL_HIT));
                     customOn(p, "power.saw_hit", 2f, 1f);
+                    score(k.getUniqueId(), BRUT, 500);
                     struckBot(victim, true);
                 }
                 return;
@@ -3934,6 +4406,7 @@ final class Match {
     }
 
     private void sawHit(Player k, Player victim, Survivor v, int now) {
+        score(k.getUniqueId(), BRUT, 500);
         endSprint(k, now, sawCool(SAW_COOL_HIT));
         killerMotion(k, "saw_hit", sawCool(SAW_COOL_HIT));
         customOn(victim, "power.saw_hit", 2f, 1f);
@@ -4375,6 +4848,7 @@ final class Match {
             }
             broadcast(text(v.name + " 님이 몸부림쳐 빠져나왔습니다", NamedTextColor.GREEN));
             ctx.event("몸부림 탈출: " + v.name);
+            score(v.id, SURV, 1500);
         }
     }
 

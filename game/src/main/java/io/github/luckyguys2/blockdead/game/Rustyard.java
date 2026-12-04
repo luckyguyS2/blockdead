@@ -820,6 +820,52 @@ final class Rustyard {
         b.set(6, 1, 8, "redstone_wire");
         b.set(8, 1, 6, "redstone_wire");
         b.set(9, 1, 7, "redstone_wire");
+        basement(b);
+    }
+
+    /**
+     * 원작의 지하실: 오두막 아래 방, 갈고리 4개. 계단은 오두막 북쪽 줄(z=5)을 따라 동쪽에서 서쪽으로 내려간다.
+     * 방 바닥 y=-6 (발 딛는 칸 -5), 천장은 오두막 바닥(y=0).
+     */
+    private void basement(Blocks b) {
+        for (int x = 1; x <= 14; x++) {
+            for (int z = 4; z <= 14; z++) {
+                boolean edge = x == 1 || x == 14 || z == 4 || z == 14;
+                b.set(x, -7, z, "deepslate_bricks");
+                b.set(x, -6, z, edge ? "deepslate_bricks" : b.pick("cobbled_deepslate", "mossy_cobblestone", "deepslate_tiles"));
+                for (int y = -5; y <= -1; y++) {
+                    b.set(x, y, z, edge ? b.pick("deepslate_bricks", "cracked_deepslate_bricks", "mossy_stone_bricks") : "air");
+                }
+            }
+        }
+        // 계단 (z=5): 오두막 바닥을 뚫고 x=10 에서 x=5 로 한 칸씩 내려간다
+        for (int i = 0; i <= 5; i++) {
+            int x = 10 - i;
+            b.set(x, 0, 5, "air");
+            b.set(x, -1 - i, 5, "cobbled_deepslate_stairs[facing=east]");
+            for (int y = -6; y < -1 - i; y++) {
+                b.set(x, y, 5, "cobbled_deepslate");
+            }
+            for (int y = -i; y <= 0; y++) {
+                b.set(x, y, 5, "air");
+            }
+        }
+        b.set(4, -5, 5, "air");
+        // 갈고리 4개 (원작처럼 지하실 갈고리는 희생돼도 부서지지 않는다)
+        int[][] hooks = {{3, 8}, {12, 8}, {5, 12}, {10, 12}};
+        for (int[] h : hooks) {
+            b.set(h[0], -5, h[1], "stripped_dark_oak_log");
+            b.set(h[0], -4, h[1], "stripped_dark_oak_log");
+            point(Arena.Kind.HOOK, b, h[0], -4, h[1]);
+        }
+        // 희미한 등불과 핏자국, 거미줄
+        b.set(7, -1, 9, "iron_chain");
+        b.set(7, -2, 9, "lantern[hanging=true]");
+        b.set(3, -1, 12, "cobweb");
+        b.set(12, -1, 12, "cobweb");
+        b.set(8, -5, 11, "redstone_wire");
+        b.set(6, -5, 8, "redstone_wire");
+        b.set(9, -5, 7, "redstone_wire");
     }
 
     private void gate(Blocks b, boolean west) {
@@ -1263,7 +1309,8 @@ final class Rustyard {
         }
         List<int[]> fixed = new ArrayList<>();
         for (Point p : points) {
-            if (p.kind() == Arena.Kind.HOOK) {
+            // 지하실 갈고리는 땅 위를 덮지 않으므로 넓게 퍼뜨리는 계산에서 뺀다
+            if (p.kind() == Arena.Kind.HOOK && p.y() >= FLOOR) {
                 fixed.add(new int[] {p.x(), p.z()});
             }
         }
