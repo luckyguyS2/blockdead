@@ -124,6 +124,9 @@ final class Match {
         ItemDisplay model;
         String frame = "";
         float yaw;
+        /** 탈출구: 문이 열린 뒤 이 근처로 가면 탈출. 문이 없는 옛 맵은 null. */
+        Location exit;
+        Location door;
         /** 모델 가운데 (발전기는 2칸 길이라 블록 가운데와 다르다). 누르고 있기 판정에 쓴다. */
         Location target;
 
@@ -303,7 +306,7 @@ final class Match {
             windows.add(new Window(sill, wallAlongX ? new Vector(0, 0, 1) : new Vector(1, 0, 0)));
         }
         for (Location block : arena.locations(Arena.Kind.LOCKER)) {
-            lockers.add(new Locker(block, facing(block)));
+            lockers.add(new Locker(block, openFacing(block)));
         }
     }
 
@@ -921,6 +924,7 @@ final class Match {
                     anyOpen = true;
                     Models.set(gate.model, "exit_switch_open");
                     sound(gate.center(), Sound.BLOCK_IRON_DOOR_OPEN, 2f, 0.6f);
+                    openDoor(gate);
                     broadcast(text("탈출구가 열렸습니다! " + (int) s.collapseSeconds()
                             + "초 안에 나가세요", NamedTextColor.GOLD));
                     if (collapseLeft < 0) {
@@ -939,8 +943,7 @@ final class Match {
                 continue;
             }
             for (Spot gate : gates) {
-                if (gate.done && p.getWorld().equals(world)
-                        && p.getLocation().distanceSquared(gate.center()) <= radius) {
+                if (gate.done && p.getWorld().equals(world) && escaped(p.getLocation(), gate, radius)) {
                     v.state = State.ESCAPED;
                     checks.remove(v.id);
                     clearEffects(p);
@@ -1989,6 +1992,64 @@ final class Match {
     }
 
     /** 모델의 앞면(북쪽, -Z)이 맵 가운데를 보도록 하는 회전각. 90도 단위. */
+    private static boolean escaped(Location at, Spot gate, double radius) {
+        if (gate.exit == null) {
+            return at.distanceSquared(gate.center()) <= radius;
+        }
+        return at.distanceSquared(gate.exit) <= radius || at.distanceSquared(gate.door) <= 2.25;
+    }
+
+    /** 레버 근처 담장의 철창 문을 걷어 내고, 문 너머를 탈출 지점으로 정한다. */
+    private void openDoor(Spot gate) {
+        List<Location> bars = new ArrayList<>();
+        Location lever = gate.block;
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dz = -8; dz <= 8; dz++) {
+                for (int dy = 0; dy <= 4; dy++) {
+                    Location at = lever.clone().add(dx, dy, dz);
+                    if (at.getBlock().getType() == Material.IRON_BARS) {
+                        bars.add(at);
+                    }
+                }
+            }
+        }
+        if (bars.isEmpty()) {
+            return;
+        }
+        double x = 0;
+        double z = 0;
+        for (Location bar : bars) {
+            change(bar, Material.AIR);
+            x += bar.getX() + 0.5;
+            z += bar.getZ() + 0.5;
+        }
+        Location door = new Location(lever.getWorld(), x / bars.size(), lever.getY(), z / bars.size());
+        Vector out = new Vector(door.getX() - (lever.getX() + 0.5), 0, door.getZ() - (lever.getZ() + 0.5));
+        // 문은 담장을 따라 놓이므로 바깥은 레버에서 문으로 가는 방향의 큰 축이다.
+        out = Math.abs(out.getX()) >= Math.abs(out.getZ())
+                ? new Vector(Math.signum(out.getX()), 0, 0) : new Vector(0, 0, Math.signum(out.getZ()));
+        gate.door = door;
+        gate.exit = door.clone().add(out.multiply(4));
+        sound(door, Sound.BLOCK_IRON_DOOR_OPEN, 2f, 0.5f);
+        sound(door, Sound.BLOCK_PISTON_CONTRACT, 1.5f, 0.6f);
+    }
+
+    /** 앞(나오는 쪽)이 막히지 않은 방향 중 맵 가운데를 가장 잘 보는 쪽. */
+    private float openFacing(Location block) {
+        float base = facing(block);
+        double[] tries = {0, Math.PI / 2, -Math.PI / 2, Math.PI};
+        for (double turn : tries) {
+            double angle = base + turn;
+            int dx = (int) Math.round(-Math.sin(angle));
+            int dz = (int) Math.round(-Math.cos(angle));
+            Location front = block.clone().add(dx, 0, dz);
+            if (!front.getBlock().getType().isSolid() && !front.clone().add(0, 1, 0).getBlock().getType().isSolid()) {
+                return (float) angle;
+            }
+        }
+        return base;
+    }
+
     private float facing(Location block) {
         if (arenaCenter == null) {
             return 0f;

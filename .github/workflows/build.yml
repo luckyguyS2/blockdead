@@ -35,6 +35,28 @@ jobs:
           name: blockdead
           path: dist/
 
+  # 실제 Paper 서버에 올려 맵을 지어 보고, 미리보기 그림과 로그를 남긴다.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/download-artifact@v4
+        with:
+          name: blockdead
+          path: dist
+      - run: tools/smoke.sh dist smoke
+        timeout-minutes: 25
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke/out/
+
   # main 에 합쳐진 코드만 게시한다. /bd update 는 게시된 최신 버전을 받는다.
   release:
     needs: build

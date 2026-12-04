@@ -68,8 +68,35 @@ public final class BlockDeadGame implements GameModule, Listener {
         this.pack = new ResourcePack(context);
         reload();
         context.listen(this);
+        setupMapWorld();
         context.event("게임 모듈 켜짐");
     }
+
+    /** 안개 데이터팩을 깔고 맵 전용 월드를 켠다. 실패해도 게임은 돌아간다. */
+    private void setupMapWorld() {
+        try {
+            boolean changed = MapWorld.installPack();
+            fogReady = MapWorld.fogBiome() != null;
+            if (changed || !fogReady) {
+                fogNote = "안개 데이터팩을 깔았습니다. 서버를 한 번 껐다 켜면 맵에 안개가 생깁니다.";
+                context.plugin().getLogger().warning(fogNote);
+            }
+        } catch (Exception error) {
+            context.report("안개 데이터팩 설치", error);
+        }
+        try {
+            org.bukkit.World world = MapWorld.open(context);
+            if (world != null && fogReady) {
+                Rustyard.paintBiome(world);
+            }
+            context.plugin().getLogger().info("맵 월드 " + MapWorld.WORLD + " 준비됨, 안개 " + (fogReady ? "있음" : "없음"));
+        } catch (Exception error) {
+            context.report("맵 월드 열기", error);
+        }
+    }
+
+    private boolean fogReady;
+    private String fogNote;
 
     @Override
     public void disable() {
@@ -480,6 +507,8 @@ public final class BlockDeadGame implements GameModule, Listener {
             }
             case "show" -> show(sender);
             case "demo" -> demo(sender, args);
+            case "build" -> build(sender, args);
+            case "tp" -> teleport(sender, args);
             case "list" -> say(sender, "맵: " + (arenas.names().isEmpty() ? "없음"
                     : String.join(", ", arenas.names())), NamedTextColor.WHITE);
             default -> arenaHelp(sender);
@@ -522,7 +551,86 @@ public final class BlockDeadGame implements GameModule, Listener {
         say(sender, "다 지었습니다. 혼자 시험: /bd start " + name + " test", NamedTextColor.GREEN);
     }
 
+    /** /bd arena build rustyard [confirm]: 맵 전용 월드에 녹슨 정비소를 짓고 등록한다. 콘솔에서도 된다. */
+    private void build(CommandSender sender, String[] args) throws IOException {
+        String design = args.length > 2 ? args[2].toLowerCase(Locale.ROOT) : "";
+        if (!design.equals("rustyard")) {
+            say(sender, "사용법: /bd arena build rustyard  (녹슨 정비소, 144x128칸)", NamedTextColor.GRAY);
+            return;
+        }
+        if (match != null) {
+            say(sender, "경기 중에는 지을 수 없습니다.", NamedTextColor.RED);
+            return;
+        }
+        org.bukkit.World world = Bukkit.getWorld(MapWorld.WORLD);
+        if (world == null) {
+            world = MapWorld.open(context);
+        }
+        if (world == null) {
+            say(sender, "맵 월드를 열지 못했습니다. /bd errors 를 확인하세요.", NamedTextColor.RED);
+            return;
+        }
+        boolean confirmed = args.length > 3 && args[3].equalsIgnoreCase("confirm");
+        if (!confirmed && arenas.get(design) != null) {
+            say(sender, "이미 지은 맵이 있습니다. 다시 지으면 구역 배치가 새로 섞입니다.", NamedTextColor.YELLOW);
+            Component button = Component.text("[BD] ", NamedTextColor.DARK_RED)
+                    .append(Component.text("[다시 짓기]", NamedTextColor.AQUA)
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand(
+                                    "/bd arena build " + design + " confirm")));
+            sender.sendMessage(button);
+            return;
+        }
+        say(sender, "녹슨 정비소를 짓는 중입니다. 서버가 몇 초 멈출 수 있습니다...", NamedTextColor.YELLOW);
+        long started = System.currentTimeMillis();
+        long seed = args.length > 4 ? Long.parseLong(args[4]) : ThreadLocalRandom.current().nextLong();
+        Rustyard map = new Rustyard(world, seed);
+        Arena arena = map.build(design);
+        arenas.save(arena);
+        editing.put(sender.getName(), design);
+        try {
+            MapPreview.write(world, map.points, context.dataFolder().resolve("maps"));
+        } catch (Exception error) {
+            context.report("맵 미리보기 그림", error);
+        }
+        long seconds = (System.currentTimeMillis() - started) / 1000;
+        context.event("맵 생성: " + design + " (씨앗 " + seed + ", " + seconds + "초) " + String.join(", ", map.notes));
+        say(sender, "다 지었습니다 (" + seconds + "초). " + String.join(", ", map.notes), NamedTextColor.GREEN);
+        info(sender, arena);
+        if (!fogReady) {
+            say(sender, fogNote != null ? fogNote : "안개 데이터팩이 아직 없습니다.", NamedTextColor.GOLD);
+        }
+        if (sender instanceof Player player) {
+            player.sendMessage(Component.text("[BD] ", NamedTextColor.DARK_RED)
+                    .append(Component.text("[맵으로 가기]", NamedTextColor.AQUA)
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/bd arena tp " + design))));
+        }
+        say(sender, "경기: /bd start " + design + "  ·  혼자 시험: /bd start " + design + " test", NamedTextColor.GRAY);
+    }
+
+    private void teleport(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
+            return;
+        }
+        Arena arena = arenas.get(args.length > 2 ? args[2] : editing.get(sender.getName()));
+        if (arena == null || arena.world() == null) {
+            say(sender, "사용법: /bd arena tp 맵이름", NamedTextColor.GRAY);
+            return;
+        }
+        Location at = arena.location(Arena.Kind.KILLER);
+        if (at == null) {
+            at = arena.location(Arena.Kind.SURVIVOR);
+        }
+        if (at == null) {
+            say(sender, "이 맵에는 갈 위치가 없습니다.", NamedTextColor.RED);
+            return;
+        }
+        player.teleport(at);
+    }
+
     private void arenaHelp(CommandSender sender) {
+        say(sender, "/bd arena build rustyard : 맵 전용 월드에 녹슨 정비소(144x128)를 짓고 자동 등록", NamedTextColor.GRAY);
+        say(sender, "/bd arena tp 맵이름 : 그 맵으로 이동", NamedTextColor.GRAY);
         say(sender, "/bd arena demo : 이 자리에 시험용 맵을 자동으로 짓고 등록", NamedTextColor.GRAY);
         say(sender, "/bd arena add gen|hook|gate|window|locker : 바라보는 블록을 발전기, 갈고리, 탈출구 레버, "
                 + "창틀 아래 블록, 로커(아래 칸)로 등록", NamedTextColor.GRAY);
@@ -649,7 +757,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         } else if (admin) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2 && sub.equals("arena")) {
-                options.addAll(List.of("demo", "create", "select", "add", "remove", "info", "show", "list"));
+                options.addAll(List.of("build", "tp", "demo", "create", "select", "add", "remove", "info", "show", "list"));
             } else if (args.length == 2 && (sub.equals("start") || sub.equals("check"))) {
                 options.addAll(arenas.names());
             } else if (args.length == 2 && sub.equals("testerror")) {
@@ -658,7 +766,9 @@ public final class BlockDeadGame implements GameModule, Listener {
                 String action = args[1].toLowerCase(Locale.ROOT);
                 if (action.equals("add")) {
                     Arrays.stream(Arena.Kind.values()).forEach(k -> options.add(k.id));
-                } else if (action.equals("select") || action.equals("info")) {
+                } else if (action.equals("build")) {
+                    options.add("rustyard");
+                } else if (action.equals("select") || action.equals("info") || action.equals("tp")) {
                     options.addAll(arenas.names());
                 }
             } else if (args.length == 3 && sub.equals("start")) {
