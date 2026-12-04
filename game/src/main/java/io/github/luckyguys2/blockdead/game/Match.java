@@ -1890,6 +1890,11 @@ final class Match {
                     sawUntil = now + 10;
                     return;
                 }
+                if (sawTicks % 3 == 0) {
+                    // 시동 중 배기 연기
+                    Location hand = k.getLocation().add(k.getLocation().getDirection().setY(0).multiply(0.6)).add(0, 1.1, 0);
+                    k.getWorld().spawnParticle(Particle.SMOKE, hand, 2, 0.08, 0.05, 0.08, 0.01);
+                }
                 if (++sawTicks >= SAW_REV) {
                     saw = Saw.SPRINT;
                     sawTicks = 0;
