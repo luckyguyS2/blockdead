@@ -542,6 +542,7 @@ final class Lobby {
         p.getInventory().setChestplate(Models.outfit(EquipmentSlot.CHEST));
         p.getInventory().setLeggings(Models.outfit(EquipmentSlot.LEGS));
         p.getInventory().setBoots(Models.outfit(EquipmentSlot.FEET));
+        p.getInventory().setItemInMainHand(Models.tool("killer_saw", "전기톱", false));
         AttributeInstance scale = p.getAttribute(Attribute.SCALE);
         if (scale != null && scale.getModifier(scaleKey) == null) {
             scale.addModifier(new AttributeModifier(scaleKey, 0.12, AttributeModifier.Operation.ADD_NUMBER,
@@ -555,6 +556,7 @@ final class Lobby {
     private void clearKiller(Player p) {
         if (p != null) {
             p.getInventory().setArmorContents(null);
+            p.getInventory().setItemInMainHand(null);
             AttributeInstance scale = p.getAttribute(Attribute.SCALE);
             if (scale != null) {
                 scale.removeModifier(scaleKey);

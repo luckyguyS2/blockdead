@@ -98,7 +98,7 @@ def elements(spin):
 
 
 # 오른손 기준으로 맞춘 1인칭 변환. 왼손은 Y, Z 회전을 뒤집는다.
-FP = {"rotation": [6, -18, 6], "translation": [-1, 3.5, -2], "scale": [0.72, 0.72, 0.72]}
+FP = {"rotation": [35, 30, 18], "translation": [-1, 3, -3], "scale": [0.8, 0.8, 0.8]}
 TP = {"rotation": [0, 180, 0], "translation": [0, 1, -3], "scale": [0.7, 0.7, 0.7]}
 
 

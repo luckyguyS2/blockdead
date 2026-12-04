@@ -47,12 +47,13 @@ def flaps(count=10, rate=11):
 
 
 def crow_fly():
-    a = flaps(12)
-    b = caws(2, 1.05)
-    out = np.zeros(max(len(a), secs(0.25) + len(b)))
-    out[:len(a)] += a * 1.6
-    out[secs(0.25):secs(0.25) + len(b)] += b * 0.8
-    return normalize(out, 0.9)
+    """놀라서 날아오르는 날갯짓 (울음은 어색해서 뺐다)."""
+    a = flaps(14)
+    b = flaps(8, 9)
+    out = np.zeros(len(a) + secs(0.3) + len(b))
+    out[:len(a)] += a
+    out[len(a) + secs(0.1):len(a) + secs(0.1) + len(b)] += b * 0.6
+    return normalize(reverb(out, wet=0.2, size=0.8, loop=False)[:len(out)], 0.9)
 
 
 def creak(base=140, length=1.6):

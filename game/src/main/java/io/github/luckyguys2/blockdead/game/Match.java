@@ -357,7 +357,6 @@ final class Match {
             prepare(k, killerSpawns.get(ThreadLocalRandom.current().nextInt(killerSpawns.size())), true);
             k.setWalkSpeed(killerWalk());
             dressKiller(k);
-            k.getInventory().setItemInOffHand(Models.tool("killer_saw", "전기톱"));
             k.showTitle(Title.title(text("살인마", NamedTextColor.RED),
                     text("생존자를 쓰러뜨려 갈고리에 거세요", NamedTextColor.GRAY)));
         }
@@ -501,6 +500,7 @@ final class Match {
         if (bot != null) {
             bot.remove();
             bot = null;
+            world.removePluginChunkTickets(ctx.plugin());
             if (difficultyBefore != null) {
                 world.setDifficulty(difficultyBefore);
             }
@@ -632,10 +632,9 @@ final class Match {
                 String key = carried != null || busy ? null : killerTarget(p);
                 boolean canHook = carried != null && nearestHook(p) >= 0;
                 // 식칼은 항상 들고 있고, 부술 대상이나 갈고리가 있을 때만 내리찍기 동작이 된다.
-                setHand(p, (key != null || canHook) ? "killer_weapon" : "killer_weapon:static");
-                // 겨눈 것이 없을 때 우클릭은 왼손 전기톱으로 간다
-                sawHeld = raised && p.getHandRaised() == EquipmentSlot.OFF_HAND && key == null && !canHook
-                        && carried == null;
+                // 주무기는 전기톱 하나: 좌클릭은 휘두르기(일반 공격), 겨눈 것 없이 우클릭을 누르고 있으면 시동
+                setHand(p, "killer_saw");
+                sawHeld = raised && key == null && !canHook && carried == null;
                 if (sawBusy()) {
                     continue;
                 }
@@ -687,6 +686,7 @@ final class Match {
             case "survivor_hands" -> Models.tool("survivor_hands", "손");
             case "killer_weapon" -> Models.tool("killer_weapon", "식칼");
             case "killer_weapon:static" -> Models.tool("killer_weapon", "식칼", false);
+            case "killer_saw" -> Models.tool("killer_saw", "전기톱");
             default -> null;
         };
         p.getInventory().setItem(0, stack);
@@ -1308,9 +1308,6 @@ final class Match {
                     p.playSound(around(p, 8, 22), "blockdead:amb.creak", SoundCategory.AMBIENT, 0.9f,
                             (float) r.nextDouble(0.8, 1.2));
                 } else if (roll < 0.08) {
-                    p.playSound(around(p, 18, 30), "blockdead:amb.crow", SoundCategory.AMBIENT, 0.6f,
-                            (float) r.nextDouble(0.9, 1.1));
-                } else if (roll < 0.11) {
                     p.playSound(p, "blockdead:amb.wind", SoundCategory.AMBIENT, 0.5f, (float) r.nextDouble(0.85, 1.1));
                 }
             }
@@ -2028,11 +2025,17 @@ final class Match {
         if (at == null) {
             return;
         }
-        difficultyBefore = world.getDifficulty();
-        if (difficultyBefore == Difficulty.PEACEFUL) {
-            world.setDifficulty(Difficulty.EASY); // 평화로움에서는 몹이 바로 사라진다
+        // 봇이 있는 곳이 멈춰 있지 않게 경기 동안 맵 청크를 살려 둔다
+        for (int cx = -1; cx <= Rustyard.W / 16; cx++) {
+            for (int cz = -1; cz <= Rustyard.D / 16; cz++) {
+                world.addPluginChunkTicket(cx, cz, ctx.plugin());
+            }
         }
         bot = ctx.track(spawnBot(world, at, s.killerScale()));
+        if (!keepInPeaceful(bot) && world.getDifficulty() == Difficulty.PEACEFUL) {
+            difficultyBefore = world.getDifficulty();
+            world.setDifficulty(Difficulty.EASY); // 평화로움에서는 몹이 바로 사라진다
+        }
         org.bukkit.entity.Husk spawned = bot;
         ctx.runLater(() -> {
             if (!ended && (spawned == null || !spawned.isValid())) {
@@ -2060,6 +2063,7 @@ final class Match {
     /** 연습 살인마 몸. 가면과 작업복, 전기톱. */
     static org.bukkit.entity.Husk spawnBot(World world, Location at, double scale) {
         return world.spawn(at, org.bukkit.entity.Husk.class, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, h -> {
+            keepInPeaceful(h);
             h.setAdult();
             h.setSilent(true);
             h.setPersistent(false);
@@ -2072,8 +2076,7 @@ final class Match {
             eq.setChestplate(Models.outfit(EquipmentSlot.CHEST));
             eq.setLeggings(Models.outfit(EquipmentSlot.LEGS));
             eq.setBoots(Models.outfit(EquipmentSlot.FEET));
-            eq.setItemInMainHand(Models.tool("killer_weapon", "식칼", false));
-            eq.setItemInOffHand(Models.tool("killer_saw", "전기톱", false));
+            eq.setItemInMainHand(Models.tool("killer_saw", "전기톱", false));
             for (EquipmentSlot slot : EquipmentSlot.values()) {
                 try {
                     eq.setDropChance(slot, 0f);

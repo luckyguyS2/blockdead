@@ -581,6 +581,11 @@ public final class BlockDeadGame implements GameModule, Listener {
         Location at = arena.location(Arena.Kind.KILLER);
         org.bukkit.Difficulty before = world.getDifficulty();
         List<String> lines = new ArrayList<>();
+        // 사람이 없는 시험 서버에서도 엔티티가 움직이도록 청크를 살려 둔다
+        world.addPluginChunkTicket(at.getBlockX() >> 4, at.getBlockZ() >> 4, context.plugin());
+        org.bukkit.World mainWorld = Bukkit.getWorlds().getFirst();
+        Location mainSpawn = mainWorld.getSpawnLocation();
+        mainWorld.addPluginChunkTicket(mainSpawn.getBlockX() >> 4, mainSpawn.getBlockZ() >> 4, context.plugin());
         java.util.function.BiConsumer<String, org.bukkit.entity.Entity> watch = (name, e) -> {
             lines.add(name + " 바로 valid=" + e.isValid());
             context.runLater(() -> {
@@ -603,7 +608,11 @@ public final class BlockDeadGame implements GameModule, Listener {
         // D: 일반 좀비 (꾸미지 않은)
         watch.accept("D(맨 좀비)", world.spawn(at.clone().add(-2, 0, 0), org.bukkit.entity.Zombie.class));
         lines.forEach(l -> context.plugin().getLogger().info("봇 시험 " + l));
-        context.runLater(() -> world.setDifficulty(before), 60);
+        context.runLater(() -> {
+            world.setDifficulty(before);
+            world.removePluginChunkTickets(context.plugin());
+            mainWorld.removePluginChunkTickets(context.plugin());
+        }, 60);
     }
 
     /** /bd music 곡: 혼자서도 곡을 들어 볼 수 있게. */
