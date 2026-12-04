@@ -30,6 +30,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -308,9 +309,15 @@ final class Match {
         }
         for (Spot g : gens) {
             // 모델 모양대로 보이도록 원래 블록은 경기 동안 보이지 않는 벽으로 바꾼다.
+            // 발전기 모델은 2칸 길이라 옆 칸(모델의 오른쪽)도 비어 있으면 막는다.
+            float yaw = facing(g.block);
             change(g.block, Material.BARRIER);
+            Location side = g.block.clone().add(Math.round(Math.cos(yaw)), 0, Math.round(-Math.sin(yaw)));
+            if (side.getBlock().getType().isAir()) {
+                change(side, Material.BARRIER);
+            }
             g.label = label(g.block);
-            g.model = Models.spawn(ctx, g.center(), "generator", facing(g.block), 1f);
+            g.model = Models.spawn(ctx, g.center(), "generator", yaw, 1f);
             g.frame = "generator";
         }
         for (Spot g : gates) {
@@ -486,6 +493,9 @@ final class Match {
             animate(g, repairers.isEmpty() ? "generator"
                     : (now / 3) % 2 == 0 ? "generator_run_a" : "generator_run_b");
             if (!repairers.isEmpty()) {
+                if (now % 20 == 0) {
+                    custom(g.center(), "gen.run", SoundCategory.BLOCKS, 1.6f, 1f);
+                }
                 g.regressing = false;
                 g.progress += rate(repairers.size()) * DT;
                 repairers.forEach(p -> maybeSkillCheck(p, "gen:" + gens.indexOf(g), now));
@@ -540,7 +550,7 @@ final class Match {
             Spot g = gens.get(Integer.parseInt(key.substring(4)));
             g.progress = Math.max(0, g.progress - s.repairSeconds() * s.kickPercent() / 100);
             g.regressing = g.progress > 0;
-            sound(g.center(), Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, 1f, 0.8f);
+            custom(g.center(), "gen.kick", SoundCategory.BLOCKS, 2f, 1f);
             ctx.event("발전기 부숨");
         } else {
             Pallet pallet = pallets.get(Integer.parseInt(key.substring(7)));
@@ -699,7 +709,7 @@ final class Match {
         // 원작처럼 원의 아래쪽 절반 어딘가에 구간이 생긴다 (위쪽 0시 = 0칸).
         int zone = ThreadLocalRandom.current().nextInt(8, 20);
         checks.put(id, new SkillCheck(key, now + 8, zone, CELLS));
-        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.7f);
+        p.playSound(p, "blockdead:skill.warn", SoundCategory.PLAYERS, 1f, 1f);
     }
 
     private void tickSkillChecks(int now) {
@@ -764,21 +774,20 @@ final class Match {
         double max = gen ? s.repairSeconds() : s.healSeconds();
         if (grade == 2) {
             p.sendActionBar(text("대성공!", NamedTextColor.GOLD));
-            p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.4f);
+            p.playSound(p, "blockdead:skill.great", SoundCategory.PLAYERS, 1f, 1f);
             add(g, target, max * 0.01);
         } else if (grade == 1) {
             p.sendActionBar(text("성공", NamedTextColor.WHITE));
-            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
+            p.playSound(p, "blockdead:skill.good", SoundCategory.PLAYERS, 1f, 1f);
         } else {
             p.sendActionBar(text("실패!", NamedTextColor.RED));
             penaltyUntil.put(id, now + 60);
             add(g, target, -max * 0.10);
             if (g != null) {
-                sound(g.center(), Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.6f);
+                custom(g.center(), "skill.fail", SoundCategory.BLOCKS, 2f, 1f);
                 world.spawnParticle(Particle.LARGE_SMOKE, g.center().add(0, 0.8, 0), 12, 0.3, 0.3, 0.3, 0.02);
                 Player k = killerPlayer();
                 if (k != null) {
-                    k.playSound(g.center(), Sound.ENTITY_GENERIC_EXPLODE, 3f, 1.2f);
                     alerts.add(new Mark(g.center(), now + 60, Color.YELLOW));
                 }
                 ctx.event("스킬 체크 실패: " + p.getName());
@@ -1038,7 +1047,7 @@ final class Match {
         g.done = true;
         doneCount++;
         animate(g, "generator_done");
-        sound(g.center(), Sound.BLOCK_BEACON_ACTIVATE, 3f, 1.2f);
+        custom(g.center(), "gen.done", SoundCategory.BLOCKS, 4f, 1f);
         ctx.event("발전기 완료 " + doneCount + "/" + required);
         if (doneCount >= required && !powered) {
             powered = true;
@@ -1390,7 +1399,7 @@ final class Match {
     }
 
     private TextDisplay label(Location block) {
-        Location at = block.clone().add(0.5, 1.9, 0.5);
+        Location at = block.clone().add(0.5, 2.4, 0.5);
         return ctx.track(world.spawn(at, TextDisplay.class, d -> {
             d.setBillboard(Display.Billboard.CENTER);
             d.text(Component.empty());
@@ -1418,6 +1427,16 @@ final class Match {
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
                 p.sendMessage(line);
+            }
+        }
+    }
+
+    /** 리소스팩 소리 (assets/blockdead/sounds.json). */
+    private void custom(Location at, String key, SoundCategory category, float volume, float pitch) {
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.getWorld().equals(at.getWorld())) {
+                p.playSound(at, "blockdead:" + key, category, volume, pitch);
             }
         }
     }

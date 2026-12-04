@@ -101,4 +101,12 @@ GitHub 없이 적용하려면 `blockdead-game.jar` 를 `plugins/BlockDead/update
 
 Releases 에 `blockdead-pack.zip` 이 함께 올라가고, 접속하면 자동으로 받으라는 창이 뜹니다. 받으면 화로, 자석석, 나무 기둥, 철 블록이 발전기, 탈출구 레버, 갈고리, 로커 모양으로 바뀌고 판자가 보입니다. 상태 확인과 다시 받기는 `/bd pack`.
 
-모델은 `tools/make_models.py` 로 만듭니다.
+모델, 텍스처, 소리, 스킬 체크 그림은 `tools/` 의 스크립트로 만듭니다.
+
+| 스크립트 | 만드는 것 |
+| --- | --- |
+| `make_models.py` | 발전기, 탈출 레버, 갈고리, 판자, 로커 모델 |
+| `make_textures.py` | 발전기 텍스처 (녹슨 철, 나무 받침, 크롬 등) |
+| `make_skillcheck.py` | 원형 스킬 체크 글꼴 |
+| `make_sounds.py` | 엔진, 완료, 부수기, 스킬 체크 소리 |
+| `preview_model.py` | 모델 미리보기 그림 |

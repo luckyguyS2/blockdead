@@ -30,7 +30,16 @@ T = {
     "spruce": "minecraft:block/spruce_planks",
     "smooth": "minecraft:block/smooth_stone",
     "basalt": "minecraft:block/smooth_basalt",
-    "rust": "minecraft:block/weathered_copper",
+    "rust": "blockdead:block/rust_paint",
+    "engine_side": "blockdead:block/engine_side",
+    "dark_steel": "blockdead:block/dark_steel",
+    "chrome": "blockdead:block/chrome",
+    "wood": "blockdead:block/wood",
+    "fuel": "blockdead:block/fuel_tank",
+    "bulb_on": "blockdead:block/bulb_on",
+    "bulb_off": "blockdead:block/bulb_off",
+    "panel": "blockdead:block/control_panel",
+    "cable": "minecraft:block/black_concrete",
 }
 
 
@@ -78,47 +87,57 @@ def write(path, data):
 
 
 def generator(lit, frame=None):
-    """원작처럼 나무 받침 위에 낮고 길쭉한 녹슨 엔진, 위로 드러난 피스톤 4개,
-    옆 플라이휠과 벨트, 뒤 배기관, 연료통, 앞쪽 전구 받침대.
-    frame: None 정지, 0/1 수리 중 피스톤이 번갈아 오르내림.
-    경기 중 발전기 블록은 보이지 않는 벽으로 바뀌므로 모델이 블록을 덮을 필요가 없다."""
-    lamp = "lamp_on" if lit else "lamp"
+    """원작 발전기: 나무 받침 위 녹슨 엔진, 위쪽 피스톤 6개, 오른쪽 큰 플라이휠과 벨트,
+    왼쪽 라디에이터, 뒤 연료통과 배기관, 앞 제어판, 위 전구 걸이.
+    모델은 발전기 블록과 그 오른쪽 블록, 2칸을 차지한다 (x 0..32). 앞은 북쪽(-Z).
+    frame: None 정지, 0/1 수리 중 피스톤이 번갈아 오르내림."""
+    bulb = "bulb_on" if lit else "bulb_off"
     if frame is None:
-        heights = [18.5] * 4
+        heights = [22.5] * 6
     else:
-        hi, lo = 21, 17.5
-        heights = [hi, lo, hi, lo] if frame == 0 else [lo, hi, lo, hi]
+        hi, lo = 25, 21
+        heights = [hi, lo] * 3 if frame == 0 else [lo, hi] * 3
     parts = [
-        box([-5, 0, 0], [21, 1.5, 2], "spruce"),                     # 나무 받침
-        box([-5, 0, 14], [21, 1.5, 16], "spruce"),
-        box([-5, 1.5, -1], [21, 2.5, 17], "planks"),
-        box([-2, 2.5, 2], [15, 11, 14], "copper"),                   # 엔진 몸통
-        box([-2.5, 2.5, 1.5], [15.5, 4, 14.5], "oxidized"),          # 기름받이
-        box([0, 11, 3], [13, 14, 13], "rust"),                       # 실린더 블록
-        box([0, 14, 4], [13, 15, 12], "iron"),                       # 헤드 가스킷
-        box([15, 2.5, 4], [19, 9, 12], "rust"),                      # 변속기
-        box([19, 1.5, 2.5], [21, 12.5, 13.5], "black"),              # 플라이휠
-        box([19.2, 5, 6], [21.4, 9, 10], "iron"),
-        box([16, 10.5, 7], [19, 12, 9], "black"),                    # 벨트
-        box([-4, 3, 4], [-2, 9, 12], "gray"),                        # 라디에이터
-        box([-4.3, 4, 5], [-4, 8, 11], "black"),
-        box([2, 15, 11], [12, 19, 14.5], "red"),                     # 연료통
-        box([3, 19, 12], [5, 20, 13.5], "black"),
-        box([13, 11, 11], [15.5, 24, 13.5], "gray"),                 # 배기관
-        box([12.5, 24, 10.5], [16, 25, 14], "black"),
-        box([2, 5, 1], [11, 10, 1.6], "gray"),                       # 앞 제어판
-        box([3, 8, 0.6], [5, 9.5, 1], lamp),
-        box([6, 8, 0.6], [8, 9.5, 1], lamp),
-        box([9, 6, 0.6], [10.5, 9.5, 1], "black"),                   # 시동 손잡이
-        box([-1, 11, 0], [0, 22, 1], "iron"),                        # 전구 받침대
-        box([-1, 22, 0], [8, 23, 1], "iron"),
-        box([1, 20, -0.5], [3, 22, 1.5], lamp),                      # 전구들
-        box([5, 20, -0.5], [7, 22, 1.5], lamp),
-        box([-1.5, 23, -0.5], [0.5, 25, 1.5], lamp),
+        # 나무 받침 (썰매 3개 + 윗판)
+        box([0, 0, -1], [32, 2, 2], "wood"),
+        box([0, 0, 7], [32, 2, 10], "wood"),
+        box([0, 0, 15], [32, 2, 18], "wood"),
+        box([-1, 2, -2], [32, 3.5, 18], "wood"),
+        # 엔진
+        box([3, 3.5, 0], [25, 7, 16], "dark_steel"),                  # 기름받이
+        box([4, 7, 0.5], [24, 18, 15.5], "rust", {"north": "engine_side", "south": "engine_side"}),
+        box([5, 18, 2.5], [23, 21, 12.5], "dark_steel"),              # 실린더 블록
+        box([5.5, 21, 3.5], [22.5, 22, 11.5], "chrome"),              # 헤드
+        # 왼쪽 라디에이터
+        box([0, 3.5, 1], [4, 17, 15], "dark_steel", {"west": "engine_side"}),
+        box([0.5, 17, 6], [3, 19, 9], "chrome"),                      # 라디에이터 마개
+        # 오른쪽 플라이휠과 벨트
+        box([25, 3.5, 2], [27, 7, 14], "dark_steel"),
+        box([27, 3.5, -0.5], [30, 20.5, 16.5], "dark_steel"),         # 휠
+        box([30, 9, 5.5], [31.5, 15, 10.5], "chrome"),                # 허브
+        box([24, 18, 7], [27.5, 20, 9.5], "cable"),                   # 벨트
+        box([26, 7, 7], [27.5, 18, 9.5], "cable"),
+        # 뒤 연료통과 배기관
+        box([7, 22, 11], [19, 28, 17], "fuel"),
+        box([9, 28, 13], [11.5, 29.5, 15], "dark_steel"),             # 마개
+        box([21, 18, 13], [24, 31, 16], "dark_steel"),                # 배기관
+        box([20.5, 31, 12.5], [24.5, 32, 16.5], "cable"),
+        # 앞 제어판과 전선
+        box([6, 9, -1.5], [16, 16, 0.5], "panel", {"north": "panel"}),
+        box([17, 8, -1], [19, 15, 0.5], "cable"),
+        box([1, 4, -0.5], [2, 15, 1], "cable"),
+        # 위 전구 걸이: 기둥 2개, 가로대, 전구 3개
+        box([1, 17, 0], [2.5, 31, 1.5], "dark_steel"),
+        box([24.5, 7, 0], [26, 31, 1.5], "dark_steel"),
+        box([1, 30, 0], [26, 31.5, 1.5], "dark_steel"),
+        box([6, 27, -0.5], [9, 30, 2.5], bulb),
+        box([12, 27, -0.5], [15, 30, 2.5], bulb),
+        box([18, 27, -0.5], [21, 30, 2.5], bulb),
     ]
-    for i, x in enumerate([1, 4, 7, 10]):
-        parts.append(box([x, 15, 6], [x + 2.2, heights[i], 9], "iron"))      # 피스톤 막대
-        parts.append(box([x - 0.3, heights[i], 5.7], [x + 2.5, heights[i] + 1, 9.3], "black"))
+    for i, x in enumerate([6, 9, 12, 15, 18, 21]):
+        top = heights[i]
+        parts.append(box([x - 1, 22, 6], [x + 1, top, 9], "chrome"))       # 피스톤 막대
+        parts.append(box([x - 1.4, top, 5.6], [x + 1.4, top + 1.2, 9.4], "dark_steel"))
     return parts
 
 

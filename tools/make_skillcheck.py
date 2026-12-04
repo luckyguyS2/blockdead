@@ -22,7 +22,7 @@ C = (SIZE - 1) / 2
 R_OUT, R_IN = 60, 48
 
 RING, ZONE, NEEDLE, BACK = 0xE000, 0xE100, 0xE200, 0xF000
-HEIGHT, ASCENT = 18, 14
+HEIGHT, ASCENT = 24, 19
 
 
 def polar(x, y):
@@ -48,6 +48,9 @@ def draw(test):
                     hits += 1 if test(r, a) else 0
             if hits:
                 px[x, y] = (255, 255, 255, int(255 * hits / 4))
+    # 마인크래프트는 글자 폭을 '오른쪽 끝의 보이는 점'까지로 잰다. 그림마다 폭이 달라지면
+    # 겹쳐 그릴 때 어긋나므로, 오른쪽 위 모서리에 거의 투명한 점을 찍어 폭을 128로 고정한다.
+    px[SIZE - 1, 0] = (255, 255, 255, 1)
     return img
 
 

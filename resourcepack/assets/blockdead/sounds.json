@@ -1,0 +1,58 @@
+{
+ "gen.run": {
+  "sounds": [
+   {
+    "name": "blockdead:gen/run",
+    "attenuation_distance": 20
+   }
+  ]
+ },
+ "gen.done": {
+  "sounds": [
+   {
+    "name": "blockdead:gen/done",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "gen.kick": {
+  "sounds": [
+   {
+    "name": "blockdead:gen/kick",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "skill.warn": {
+  "sounds": [
+   {
+    "name": "blockdead:skill/warn",
+    "attenuation_distance": 8
+   }
+  ]
+ },
+ "skill.great": {
+  "sounds": [
+   {
+    "name": "blockdead:skill/great",
+    "attenuation_distance": 8
+   }
+  ]
+ },
+ "skill.good": {
+  "sounds": [
+   {
+    "name": "blockdead:skill/good",
+    "attenuation_distance": 8
+   }
+  ]
+ },
+ "skill.fail": {
+  "sounds": [
+   {
+    "name": "blockdead:skill/fail",
+    "attenuation_distance": 40
+   }
+  ]
+ }
+}
