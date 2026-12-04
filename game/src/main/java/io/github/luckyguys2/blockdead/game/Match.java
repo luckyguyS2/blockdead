@@ -2426,10 +2426,9 @@ final class Match {
 
     // ------------------------------------------------------------------ 생존자 봇 (혼자 살인마 연습)
 
-    /** 생존자 봇: 보이는 몸(마네킹, 사람 모양)과 길찾기용 보이지 않는 몹. 움직임은 길을 따라 직접 옮긴다. */
+    /** 생존자 봇: 보이는 몸(마네킹, 사람 모양). 길은 BotNav(A*)로 찾고, 길을 따라 직접 옮긴다. */
     static final class SBot {
         org.bukkit.entity.Mannequin body;
-        org.bukkit.entity.Husk probe;
         List<Location> path = new ArrayList<>();
         int pathAt;
         int nextPlan;
@@ -2469,25 +2468,6 @@ final class Match {
             m.setCollidable(false);
             m.setPersistent(false);
         }));
-        b.probe = ctx.track(world.spawn(spawn, org.bukkit.entity.Husk.class,
-                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, h -> {
-                    keepInPeaceful(h);
-                    h.setInvisible(true);
-                    h.setSilent(true);
-                    h.setCollidable(false);
-                    h.setInvulnerable(true);
-                    h.setPersistent(false);
-                    h.setRemoveWhenFarAway(false);
-                    h.setCanPickupItems(false);
-                    h.setAdult();
-                    h.getEquipment().clear();
-                    h.setAware(false);
-                    org.bukkit.attribute.AttributeInstance range = h.getAttribute(org.bukkit.attribute.Attribute.FOLLOW_RANGE);
-                    if (range != null) {
-                        range.setBaseValue(96);
-                    }
-                    Bukkit.getMobGoals().removeAllGoals(h);
-                }));
         b.nextPlan = now() + ThreadLocalRandom.current().nextInt(10, 40);
         b.nextCheck = now() + ThreadLocalRandom.current().nextInt(80, 160);
     }
@@ -2498,9 +2478,6 @@ final class Match {
         }
         if (v.bot.body != null && v.bot.body.isValid()) {
             v.bot.body.remove();
-        }
-        if (v.bot.probe != null && v.bot.probe.isValid()) {
-            v.bot.probe.remove();
         }
         removeLegs(v);
     }
@@ -2675,17 +2652,13 @@ final class Match {
         }
     }
 
-    /** 길찾기용 몹으로 goal 까지의 길을 구한다 (도달 못 하면 가장 가까운 곳까지). */
+    /** goal 까지의 길을 구한다 (도달 못 하면 가장 가까운 곳까지). */
     private boolean planTo(SBot b, Location goal) {
-        if (b.probe == null || !b.probe.isValid()) {
+        List<Location> path = BotNav.find(world, b.body.getLocation(), goal, 5000);
+        if (path.isEmpty()) {
             return false;
         }
-        b.probe.teleport(b.body.getLocation());
-        com.destroystokyo.paper.entity.Pathfinder.PathResult r = b.probe.getPathfinder().findPath(goal);
-        if (r == null || r.getPoints().isEmpty()) {
-            return false;
-        }
-        b.path = new ArrayList<>(r.getPoints());
+        b.path = path;
         b.pathAt = 0;
         return true;
     }
