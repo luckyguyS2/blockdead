@@ -74,7 +74,7 @@ final class Lobby {
     static final int CZ = -320;
     static final int FLOOR = 64;
     /** 통나무 자리 (모닥불 기준). 앉는 높이는 통나무 윗면. */
-    private static final double[][] SEATS = {{-3.0, 0.9}, {3.0, 0.9}, {-1.0, 3.5}, {1.0, 3.5}};
+    private static final double[][] SEATS = {{-3.0, 0.9}, {3.0, 0.9}, {-1.0, 2.85}, {1.0, 2.85}};
     private static final int ALTAR_Z = -10;
     private static final int WATCH_Z = 11;
     private static final int RADIUS = 17;

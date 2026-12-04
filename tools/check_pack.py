@@ -15,7 +15,13 @@ for f in (ROOT / "blockdead" / "models").rglob("*.json"):
         for v in e["from"] + e["to"]:
             if v < -16 or v > 32:
                 problems.append(f"{f.name}: 좌표 {v} 가 -16..32 밖")
-        for face in e.get("faces", {}).values():
+        size = [abs(e["to"][i] - e["from"][i]) for i in range(3)]
+        lo = [min(e["from"][i], e["to"][i]) for i in range(3)]
+        for name, face in e.get("faces", {}).items():
+            if "uv" not in face:
+                axes = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1), "up": (0, 2), "down": (0, 2)}[name]
+                if any(lo[a] < 0 or lo[a] + size[a] > 16 for a in axes):
+                    problems.append(f"{f.name}: {name} 면에 uv 가 없는데 좌표가 0..16 밖 (옆 텍스처를 읽음)")
             for u in face.get("uv", []):
                 if u < 0 or u > 16:
                     problems.append(f"{f.name}: uv {u} 가 0..16 밖")

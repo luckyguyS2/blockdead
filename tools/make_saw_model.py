@@ -58,8 +58,12 @@ def textures():
 
 
 def el(a, b, tex):
-    return {"from": a, "to": b, "faces": {f: {"texture": f"#{tex}"} for f in
-                                          ("north", "south", "east", "west", "up", "down")}}
+    """면마다 uv 를 0..16 안으로 직접 정한다. 자동 uv 는 좌표가 16 을 넘으면 옆 텍스처를 읽어 빨갛게 보인다."""
+    sx, sy, sz = (min(16, abs(b[i] - a[i])) for i in range(3))
+    uv = {"north": [0, 0, sx, sy], "south": [0, 0, sx, sy], "east": [0, 0, sz, sy], "west": [0, 0, sz, sy],
+          "up": [0, 0, sx, sz], "down": [0, 0, sx, sz]}
+    return {"from": a, "to": b, "faces": {f: {"texture": f"#{tex}", "uv": [round(v, 3) for v in uv[f]]}
+                                          for f in uv}}
 
 
 def chain(a, b, spin):
@@ -146,7 +150,8 @@ def fp_arm(hand_x, hand_y, hand_z):
     return [
         {**el([x - 0.4, hand_y - 2.4, hand_z - 0.5], [x + w + 0.4, hand_y + 1.6, hand_z + 4], "glove"), "rotation": rot},
         {**el([x - 0.6, hand_y - 2.6, hand_z + 4], [x + w + 0.6, hand_y + 1.8, hand_z + 5.5], "cuff"), "rotation": rot},
-        {**el([x - 0.5, hand_y - 2.5, hand_z + 5.5], [x + w + 0.5, hand_y + 1.7, hand_z + 12], "killer_sleeve"), "rotation": rot},
+        {**el([x - 0.5, hand_y - 2.5, hand_z + 5.5], [x + w + 0.5, hand_y + 1.7, hand_z + 14], "killer_sleeve"), "rotation": rot},
+        {**el([x - 0.5, hand_y - 2.5, hand_z + 14], [x + w + 0.5, hand_y + 1.7, hand_z + 22], "killer_sleeve"), "rotation": rot},
     ]
 
 
