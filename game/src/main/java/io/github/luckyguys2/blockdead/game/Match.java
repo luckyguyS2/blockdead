@@ -125,6 +125,8 @@ final class Match {
         int nextGroan;
         int exhaustedUntil;
         boolean wasSprinting;
+        /** 생존자 봇이면 몸과 머리(길찾기). 사람이면 null. */
+        SBot bot;
 
         Survivor(UUID id, String name, double bleed) {
             this.id = id;
@@ -316,6 +318,12 @@ final class Match {
 
     Match(ModuleContext ctx, Settings settings, Arena arena, List<Player> survivorPlayers,
             Player killerPlayer, Runnable onFinish, Map<UUID, Integer> hudLeft) {
+        this(ctx, settings, arena, survivorPlayers, killerPlayer, onFinish, hudLeft, 0);
+    }
+
+    /** survivorBots: 혼자 살인마를 연습할 때 넣는 생존자 봇 수. */
+    Match(ModuleContext ctx, Settings settings, Arena arena, List<Player> survivorPlayers,
+            Player killerPlayer, Runnable onFinish, Map<UUID, Integer> hudLeft, int survivorBots) {
         this.ctx = ctx;
         this.hudLeft = hudLeft;
         this.s = settings;
@@ -338,6 +346,13 @@ final class Match {
         this.scaleKey = new NamespacedKey(ctx.plugin(), "killer_scale");
         for (Player p : survivorPlayers) {
             survivors.put(p.getUniqueId(), new Survivor(p.getUniqueId(), p.getName(), s.bleedSeconds()));
+        }
+        String[] botNames = {"Dwight", "Meg", "Claudette", "Jake"};
+        for (int b = 0; b < Math.min(4, survivorBots); b++) {
+            UUID id = UUID.randomUUID();
+            Survivor bv = new Survivor(id, botNames[b], s.bleedSeconds());
+            bv.bot = new SBot();
+            survivors.put(id, bv);
         }
         int n = survivors.size();
         List<Location> spots = new ArrayList<>(arena.locations(Arena.Kind.GENERATOR));
@@ -408,6 +423,10 @@ final class Match {
         List<Location> killerSpawns = arena.locations(Arena.Kind.KILLER);
         int i = 0;
         for (Survivor v : survivors.values()) {
+            if (v.bot != null) {
+                spawnSurvivorBot(v, survivorSpawns.get(i++ % survivorSpawns.size()));
+                continue;
+            }
             Player p = Bukkit.getPlayer(v.id);
             prepare(p, survivorSpawns.get(i++ % survivorSpawns.size()), !s.survivorThirdPerson());
             p.showTitle(Title.title(text("생존자", NamedTextColor.GREEN),
@@ -707,7 +726,12 @@ final class Match {
                 // 식칼은 항상 들고 있고, 부술 대상이나 갈고리가 있을 때만 내리찍기 동작이 된다.
                 // 주무기는 전기톱 하나: 좌클릭은 휘두르기(일반 공격), 겨눈 것 없이 우클릭을 누르고 있으면 시동
                 setHand(p, killerMotion != null && now < killerMotionUntil ? "killer_saw:" + killerMotion : "killer_saw");
-                sawHeld = raised && key == null && !canHook && carried == null;
+                Survivor pick = carried == null && !busy ? aimedDyingBot(p) : null;
+                sawHeld = raised && key == null && !canHook && carried == null && pick == null;
+                if (raised && !was && pick != null && !stunned() && !sawBusy()) {
+                    carryBot(p, pick);
+                    continue;
+                }
                 if (sawBusy()) {
                     continue;
                 }
@@ -885,15 +909,17 @@ final class Match {
                 }
                 repairers = List.of();
             }
-            animate(g, repairers.isEmpty() ? "generator"
+            int botsHere = now < g.blockedUntil ? 0 : botsRepairing(i);
+            int workers = repairers.size() + botsHere;
+            animate(g, workers == 0 ? "generator"
                     : (now / 3) % 2 == 0 ? "generator_run_a" : "generator_run_b");
-            if (!repairers.isEmpty()) {
+            if (workers > 0) {
                 if (now % 20 == 0) {
                     custom(g.center(), "gen.run", SoundCategory.BLOCKS, 1.6f, 1f);
                 }
                 g.regressing = false;
                 boolean proven = repairers.size() >= 2 && repairers.stream().anyMatch(p -> has(p.getUniqueId(), Perk.PROVE_THYSELF));
-                g.progress += rate(repairers.size()) * (proven ? 1.15 : 1) * DT;
+                g.progress += rate(workers) * (proven ? 1.15 : 1) * DT;
                 repairers.forEach(p -> maybeSkillCheck(p, "gen:" + gens.indexOf(g), now));
                 if (g.progress >= s.repairSeconds()) {
                     completeGenerator(g);
@@ -989,6 +1015,10 @@ final class Match {
     }
 
     private void tickSurvivor(Survivor v, int now) {
+        if (v.bot != null) {
+            tickSurvivorBot(v, now);
+            return;
+        }
         Player p = Bukkit.getPlayer(v.id);
         if (p == null) {
             return;
@@ -1096,26 +1126,7 @@ final class Match {
         }
         v.rescue = 0;
         if (v.hookStage >= 2) {
-            // 엔티티 다리: 내려와서 가슴 앞에서 꿈틀대며 찌를 틈을 노린다
-            if (v.legs != null && v.legs.valid() && now % 4 == 0) {
-                int since = now - v.legsAt;
-                float down = Math.max(0f, 1f - since / 30f);
-                float danger = 1f - (float) Math.max(0, Math.min(1, v.stageLeft / s.hookPhase()));
-                for (int i = 0; i < v.legs.count(); i++) {
-                    float sway = (float) Math.sin(now * 0.21 + v.legs.phase(i)) * 0.22f;
-                    float reach = 1.05f - danger * 0.35f + sway * 0.7f + down * 1.6f;
-                    v.legs.place(i, reach, 0.18f, 4);
-                }
-                // 다리 뿌리는 검은 안개 속에서 나온다 (허공에 떠 보이지 않게)
-                for (int i = 0; i < v.legs.count(); i++) {
-                    Location root = v.legs.base(i);
-                    world.spawnParticle(Particle.LARGE_SMOKE, root, 3, 0.25, 0.25, 0.25, 0.005);
-                    world.spawnParticle(Particle.SQUID_INK, root, 2, 0.2, 0.2, 0.2, 0.01);
-                }
-                if (now % 60 == 0) {
-                    sound(spot, Sound.ENTITY_SPIDER_AMBIENT, 0.9f, 0.5f);
-                }
-            }
+            animateLegs(v, spot, now);
             // 원작처럼 버티기 스킬 체크가 2~4초마다 뜬다. 놓치면 남은 시간이 크게 줄어든다.
             if (!checks.containsKey(v.id) && now >= v.lastStruggle) {
                 int zone = ThreadLocalRandom.current().nextInt(8, 20);
@@ -1972,7 +1983,7 @@ final class Match {
         v.setY(Math.min(0, k.getVelocity().getY()));
         k.setVelocity(v);
         for (Survivor victim : survivors.values()) {
-            Player p = Bukkit.getPlayer(victim.id);
+            org.bukkit.entity.LivingEntity p = bodyOf(victim);
             if (p == null || !chaseable(victim) || !p.getWorld().equals(k.getWorld())) {
                 continue;
             }
@@ -1982,7 +1993,12 @@ final class Match {
             if (to.lengthSquared() <= 2.3 * 2.3 && dy < 1.6 && k.hasLineOfSight(p)
                     && (to.lengthSquared() < 0.4 || to.clone().normalize().dot(lungeDir) > 0.55)) {
                 lungeLeft = 0;
-                hit(k, p, victim);
+                if (p instanceof Player pp) {
+                    hit(k, pp, victim);
+                } else if (now >= killerReady && carried == null) {
+                    killerLanded(k, now);
+                    struckBot(victim, false);
+                }
                 return;
             }
         }
@@ -2000,16 +2016,8 @@ final class Match {
         if (now < killerReady || carried != null || !v.active() || moves.containsKey(attacker.getUniqueId())) {
             return;
         }
-        int cooldown = (int) Math.round(s.hitCooldown() * 20);
-        killerReady = now + cooldown;
         checks.remove(v.id);
-        attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
-        // 망치를 살짝 던졌다 다시 잡는 동작: 손 모델이 아이템 쿨타임 진행도를 따라 움직인다
-        killerMotion(attacker, "hammer_hit", cooldown);
-        // 맞히면 잠깐 멈춰 서서 무기의 피를 닦는다
-        attacker.setWalkSpeed(0f);
-        attacker.setVelocity(new Vector(0, Math.min(0, attacker.getVelocity().getY()), 0));
-        hitFreezeUntil = now + 8;
+        killerLanded(attacker, now);
         victim.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 1, false, false));
         sound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 0.8f);
         flash(victim);
@@ -2032,6 +2040,17 @@ final class Match {
             broadcast(text(v.name + " 님이 쓰러졌습니다", NamedTextColor.RED));
             ctx.event("공격: " + v.name + " 빈사");
         }
+    }
+
+    /** 기본 공격이 맞았을 때 살인마 쪽: 쿨타임 동안 느려지고, 잠깐 멈춰 피를 닦고, 망치를 던졌다 받는다. */
+    private void killerLanded(Player attacker, int now) {
+        int cooldown = (int) Math.round(s.hitCooldown() * 20);
+        killerReady = now + cooldown;
+        attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
+        killerMotion(attacker, "hammer_hit", cooldown);
+        attacker.setWalkSpeed(0f);
+        attacker.setVelocity(new Vector(0, Math.min(0, attacker.getVelocity().getY()), 0));
+        hitFreezeUntil = now + 8;
     }
 
     private void pickUp(Player k, Player target, Survivor v) {
@@ -2091,7 +2110,7 @@ final class Match {
         if (carried == null) {
             return;
         }
-        Player c = Bukkit.getPlayer(carried);
+        org.bukkit.entity.LivingEntity c = bodyOf(survivors.get(carried));
         if (c == null || carrier == null || !carrier.isValid()) {
             return;
         }
@@ -2122,6 +2141,11 @@ final class Match {
 
     /** 업힌 생존자를 갈고리에 건다 (살인마와 봇 공통). */
     private void hookCarried(int index) {
+        Survivor bv = survivors.get(carried);
+        if (bv != null && bv.bot != null) {
+            hookBot(index, bv);
+            return;
+        }
         Player target = Bukkit.getPlayer(carried);
         Survivor v = survivors.get(carried);
         if (target == null || v == null) {
@@ -2189,15 +2213,17 @@ final class Match {
         v.legsAt = now();
         sound(above, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.8f, 0.6f);
         sound(above, Sound.ENTITY_WARDEN_SONIC_CHARGE, 1f, 0.5f);
-        p.showTitle(Title.title(text("버티세요", NamedTextColor.RED), text("스킬 체크를 놓치지 마세요", NamedTextColor.GRAY),
-                Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+        if (p != null) {
+            p.showTitle(Title.title(text("버티세요", NamedTextColor.RED), text("스킬 체크를 놓치지 마세요", NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+        }
     }
 
     /**
      * 희생 연출 (원작처럼): 다리가 뒤로 젖혀졌다가 정면 다리가 가슴을 꿰뚫고, 나머지도 몸을 찌른다.
      * 몸이 떨리다가 다리가 어둠 속으로 끌고 들어가며 사라진다. 사람은 떠오르지 않는다.
      */
-    private void tickSacrifice(Survivor v, Player p, Location spot, int t) {
+    private void tickSacrifice(Survivor v, org.bukkit.entity.LivingEntity p, Location spot, int t) {
         Location chest = spot.clone().add(0, 1.25, 0);
         EntityLegs legs = v.legs;
         if (legs != null && legs.valid()) {
@@ -2268,17 +2294,22 @@ final class Match {
     }
 
     /** 3단계: 엔티티가 끌고 간다. 갈고리는 부서진다. */
-    private void sacrifice(Survivor v, Player p) {
+    private void sacrifice(Survivor v, org.bukkit.entity.LivingEntity p) {
         v.sacrificeAt = now();
         if (v.legs == null || !v.legs.valid()) {
             Location spot = hookSpot(v.hook);
             v.legs = new EntityLegs(ctx, spot.clone().add(0, 1.25, 0), spot.getYaw());
             v.legsAt = now();
         }
-        p.setVelocity(new Vector());
-        unglow(p);
-        sound(p.getLocation(), Sound.ENTITY_WARDEN_ROAR, 1.2f, 0.6f);
-        sound(p.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 1f, 0.5f);
+        Location where = p != null ? p.getLocation() : hookSpot(v.hook);
+        if (p != null) {
+            p.setVelocity(new Vector());
+            if (p instanceof Player pp) {
+                unglow(pp);
+            }
+        }
+        sound(where, Sound.ENTITY_WARDEN_ROAR, 1.2f, 0.6f);
+        sound(where, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 1f, 0.5f);
     }
 
     private void unhook(Survivor v, Player p, Player rescuer) {
@@ -2311,6 +2342,17 @@ final class Match {
 
     private void release() {
         Player k = killerPlayer();
+        Survivor carriedBot = carried == null ? null : survivors.get(carried);
+        if (carriedBot != null && carriedBot.bot != null && carriedBot.bot.body != null && carriedBot.bot.body.isValid()) {
+            org.bukkit.entity.LivingEntity body = carriedBot.bot.body;
+            body.setPose(Pose.STANDING, false);
+            if (carrier != null && carrier.isValid()) {
+                Location at = carrier.getLocation();
+                double yaw = Math.toRadians(at.getYaw());
+                body.teleport(at.clone().add(-Math.cos(yaw) * 0.9, 0, -Math.sin(yaw) * 0.9));
+            }
+            carriedBot.bot.path.clear();
+        }
         Player c = carried == null ? null : Bukkit.getPlayer(carried);
         if (c != null) {
             unhang(c);
@@ -2344,6 +2386,9 @@ final class Match {
         }
         v.state = State.DEAD;
         checks.remove(v.id);
+        if (v.bot != null) {
+            removeBotBody(v);
+        }
         if (p != null) {
             unglow(p);
             clearEffects(p);
@@ -2353,6 +2398,456 @@ final class Match {
         }
         broadcast(text(v.name + " 님이 사망했습니다 (" + reason + ")", NamedTextColor.DARK_RED));
         ctx.event("사망: " + v.name + " " + reason);
+    }
+
+    /** 2단계 엔티티 다리: 내려와서 가슴 앞에서 꿈틀대며 찌를 틈을 노린다. 뿌리는 검은 안개 속. */
+    private void animateLegs(Survivor v, Location spot, int now) {
+        if (v.legs != null && v.legs.valid() && now % 4 == 0) {
+            int since = now - v.legsAt;
+            float down = Math.max(0f, 1f - since / 30f);
+            float danger = 1f - (float) Math.max(0, Math.min(1, v.stageLeft / s.hookPhase()));
+            for (int i = 0; i < v.legs.count(); i++) {
+                float sway = (float) Math.sin(now * 0.21 + v.legs.phase(i)) * 0.22f;
+                float reach = 1.05f - danger * 0.35f + sway * 0.7f + down * 1.6f;
+                v.legs.place(i, reach, 0.18f, 4);
+            }
+            // 다리 뿌리는 검은 안개 속에서 나온다 (허공에 떠 보이지 않게)
+            for (int i = 0; i < v.legs.count(); i++) {
+                Location root = v.legs.base(i);
+                world.spawnParticle(Particle.LARGE_SMOKE, root, 3, 0.25, 0.25, 0.25, 0.005);
+                world.spawnParticle(Particle.SQUID_INK, root, 2, 0.2, 0.2, 0.2, 0.01);
+            }
+            if (now % 60 == 0) {
+                sound(spot, Sound.ENTITY_SPIDER_AMBIENT, 0.9f, 0.5f);
+            }
+        }
+    }
+
+
+    // ------------------------------------------------------------------ 생존자 봇 (혼자 살인마 연습)
+
+    /** 생존자 봇: 보이는 몸(마네킹, 사람 모양)과 길찾기용 보이지 않는 몹. 움직임은 길을 따라 직접 옮긴다. */
+    static final class SBot {
+        org.bukkit.entity.Mannequin body;
+        org.bukkit.entity.Husk probe;
+        List<Location> path = new ArrayList<>();
+        int pathAt;
+        int nextPlan;
+        int lastThreat = -1000;
+        int repairGen = -1;
+        int nextCheck;
+        int nextWiggle;
+        int hasteUntil;
+        int nextSwing;
+    }
+
+    private static final double BOT_CRAWL = 0.05;
+
+    private org.bukkit.entity.LivingEntity bodyOf(Survivor v) {
+        if (v == null) {
+            return null;
+        }
+        if (v.bot != null) {
+            return v.bot.body != null && v.bot.body.isValid() ? v.bot.body : null;
+        }
+        return Bukkit.getPlayer(v.id);
+    }
+
+    private void spawnSurvivorBot(Survivor v, Location at) {
+        SBot b = v.bot;
+        for (int cx = -1; cx <= Rustyard.W / 16; cx++) {
+            for (int cz = -1; cz <= Rustyard.D / 16; cz++) {
+                world.addPluginChunkTicket(cx, cz, ctx.plugin());
+            }
+        }
+        Location spawn = at.clone().add(ThreadLocalRandom.current().nextDouble(-1, 1), 0, ThreadLocalRandom.current().nextDouble(-1, 1));
+        b.body = ctx.track(world.spawn(spawn, org.bukkit.entity.Mannequin.class, m -> {
+            m.customName(text(v.name, NamedTextColor.WHITE));
+            m.setCustomNameVisible(false);
+            m.setInvulnerable(true);
+            m.setGravity(false);
+            m.setCollidable(false);
+            m.setPersistent(false);
+        }));
+        b.probe = ctx.track(world.spawn(spawn, org.bukkit.entity.Husk.class,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, h -> {
+                    keepInPeaceful(h);
+                    h.setInvisible(true);
+                    h.setSilent(true);
+                    h.setCollidable(false);
+                    h.setInvulnerable(true);
+                    h.setPersistent(false);
+                    h.setRemoveWhenFarAway(false);
+                    h.setCanPickupItems(false);
+                    h.setAdult();
+                    h.getEquipment().clear();
+                    h.setAware(false);
+                    org.bukkit.attribute.AttributeInstance range = h.getAttribute(org.bukkit.attribute.Attribute.FOLLOW_RANGE);
+                    if (range != null) {
+                        range.setBaseValue(96);
+                    }
+                    Bukkit.getMobGoals().removeAllGoals(h);
+                }));
+        b.nextPlan = now() + ThreadLocalRandom.current().nextInt(10, 40);
+        b.nextCheck = now() + ThreadLocalRandom.current().nextInt(80, 160);
+    }
+
+    private void removeBotBody(Survivor v) {
+        if (v.bot == null) {
+            return;
+        }
+        if (v.bot.body != null && v.bot.body.isValid()) {
+            v.bot.body.remove();
+        }
+        if (v.bot.probe != null && v.bot.probe.isValid()) {
+            v.bot.probe.remove();
+        }
+        removeLegs(v);
+    }
+
+    private int botsRepairing(int gen) {
+        int n = 0;
+        for (Survivor v : survivors.values()) {
+            if (v.bot != null && v.bot.repairGen == gen && chaseable(v)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private void tickSurvivorBot(Survivor v, int now) {
+        SBot b = v.bot;
+        if (b.body == null || !b.body.isValid()) {
+            return;
+        }
+        Location at = b.body.getLocation();
+        Player k = killerPlayer();
+        // 살인마가 가깝거나 보이면 위협
+        if (k != null && k.getWorld().equals(world) && chaseable(v)) {
+            double d = k.getLocation().distance(at);
+            if (d < 7 || (d < 20 && now % 5 == 0 && b.body.hasLineOfSight(k))) {
+                b.lastThreat = now;
+            }
+        }
+        boolean threatened = now - b.lastThreat < 80;
+        if ((v.state == State.INJURED || v.state == State.DYING) && now >= v.nextGroan) {
+            v.nextGroan = now + ThreadLocalRandom.current().nextInt(50, 100);
+            world.playSound(at, Sound.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 0.45f,
+                    (float) ThreadLocalRandom.current().nextDouble(0.55, 0.7));
+        }
+        switch (v.state) {
+            case HEALTHY, INJURED -> {
+                if (v.state == State.INJURED && now % 6 == 0) {
+                    world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.8, 0), 2, 0.15, 0.2, 0.15, 0,
+                            Material.REDSTONE_BLOCK.createBlockData());
+                }
+                double speed = RUN * (now < b.hasteUntil ? 1.5 : 1.0);
+                if (threatened && k != null) {
+                    b.repairGen = -1;
+                    if (now >= b.nextPlan || b.pathAt >= b.path.size()) {
+                        planFlee(b, k.getLocation());
+                        b.nextPlan = now + 20;
+                    }
+                    stepBot(b, speed);
+                    return;
+                }
+                Spot g = b.repairGen >= 0 ? gens.get(b.repairGen) : null;
+                if (g != null && (g.done || now < g.blockedUntil)) {
+                    b.repairGen = -1;
+                    g = null;
+                }
+                if (g != null) {
+                    // 수리 중: 발전기를 보고 손을 놀린다, 가끔 스킬 체크
+                    face(b.body, g.center());
+                    if (now >= b.nextSwing) {
+                        b.body.swingMainHand();
+                        b.nextSwing = now + ThreadLocalRandom.current().nextInt(8, 16);
+                    }
+                    if (now >= b.nextCheck) {
+                        b.nextCheck = now + ThreadLocalRandom.current().nextInt(70, 150);
+                        double roll = ThreadLocalRandom.current().nextDouble();
+                        if (roll < 0.1) {
+                            add(g, null, -s.repairSeconds() * 0.10);
+                            custom(g.center(), "skill.fail", SoundCategory.BLOCKS, 2f, 1f);
+                            world.spawnParticle(Particle.LARGE_SMOKE, g.center().add(0, 0.8, 0), 12, 0.3, 0.3, 0.3, 0.02);
+                            if (k != null) {
+                                alerts.add(new Mark(g.center(), now + 60, Color.YELLOW));
+                            }
+                            ctx.event("스킬 체크 실패: " + v.name);
+                        } else if (roll < 0.25) {
+                            add(g, null, s.repairSeconds() * 0.01);
+                        }
+                    }
+                    return;
+                }
+                // 고칠 발전기를 찾아 간다
+                int best = -1;
+                double bestScore = Double.MAX_VALUE;
+                for (int i = 0; i < gens.size(); i++) {
+                    Spot o = gens.get(i);
+                    if (o.done || now < o.blockedUntil) {
+                        continue;
+                    }
+                    double score = o.center().distanceSquared(at) + botsRepairing(i) * 400;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = i;
+                    }
+                }
+                if (best < 0) {
+                    return;
+                }
+                Spot target = gens.get(best);
+                if (flat(at, target.target()) <= 1.3 * 1.3 && Math.abs(at.getY() - target.center().getY()) < 1.6) {
+                    b.repairGen = best;
+                    b.path.clear();
+                    return;
+                }
+                if (now >= b.nextPlan || b.pathAt >= b.path.size()) {
+                    planTo(b, target.target());
+                    b.nextPlan = now + 40;
+                }
+                stepBot(b, speed);
+            }
+            case DYING -> {
+                b.repairGen = -1;
+                v.bleedLeft -= DT;
+                if (v.bleedLeft <= 0) {
+                    die(v, "출혈");
+                    return;
+                }
+                if (k != null && k.getLocation().distanceSquared(at) < 30 * 30) {
+                    if (now >= b.nextPlan || b.pathAt >= b.path.size()) {
+                        planFlee(b, k.getLocation());
+                        b.nextPlan = now + 40;
+                    }
+                    stepBot(b, BOT_CRAWL);
+                }
+            }
+            case CARRIED -> {
+                if (now >= b.nextWiggle) {
+                    b.nextWiggle = now + ThreadLocalRandom.current().nextInt(5, 10);
+                    wiggle(v, null);
+                }
+            }
+            case HOOKED -> {
+                Location spot = hookSpot(v.hook);
+                if (v.sacrificeAt > 0) {
+                    tickSacrifice(v, b.body, spot, now - v.sacrificeAt);
+                    return;
+                }
+                if (at.distanceSquared(spot) > 0.01) {
+                    b.body.teleport(spot);
+                }
+                if (v.hookStage >= 2) {
+                    animateLegs(v, spot, now);
+                    // 버티기 스킬 체크: 가끔 놓친다
+                    if (now >= v.lastStruggle) {
+                        v.lastStruggle = now + ThreadLocalRandom.current().nextInt(60, 100);
+                        if (ThreadLocalRandom.current().nextDouble() < 0.08) {
+                            v.stageLeft -= s.hookPhase() * 0.25;
+                            sound(spot, Sound.ENTITY_PLAYER_HURT, 1f, 0.7f);
+                        }
+                    }
+                }
+                v.stageLeft -= DT;
+                if (v.stageLeft <= 0) {
+                    if (v.hookStage == 1) {
+                        enterStruggle(v, null);
+                    } else {
+                        v.hookStage = 3;
+                        sacrifice(v, b.body);
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static void face(org.bukkit.entity.Entity e, Location target) {
+        Location at = e.getLocation();
+        double dx = target.getX() - at.getX();
+        double dz = target.getZ() - at.getZ();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        if (Math.abs(wrap(yaw - at.getYaw())) > 3) {
+            e.setRotation(yaw, 0);
+        }
+    }
+
+    /** 길찾기용 몹으로 goal 까지의 길을 구한다 (도달 못 하면 가장 가까운 곳까지). */
+    private boolean planTo(SBot b, Location goal) {
+        if (b.probe == null || !b.probe.isValid()) {
+            return false;
+        }
+        b.probe.teleport(b.body.getLocation());
+        com.destroystokyo.paper.entity.Pathfinder.PathResult r = b.probe.getPathfinder().findPath(goal);
+        if (r == null || r.getPoints().isEmpty()) {
+            return false;
+        }
+        b.path = new ArrayList<>(r.getPoints());
+        b.pathAt = 0;
+        return true;
+    }
+
+    /** 살인마 반대쪽으로 10~15칸 떨어진, 갈 수 있는 곳을 몇 군데 시험해 가장 먼 곳으로. */
+    private void planFlee(SBot b, Location from) {
+        Location at = b.body.getLocation();
+        Vector away = at.toVector().subtract(from.toVector()).setY(0);
+        double base = away.lengthSquared() < 1e-4 ? ThreadLocalRandom.current().nextDouble(Math.PI * 2)
+                : Math.atan2(away.getZ(), away.getX());
+        List<Location> bestPath = null;
+        double bestScore = -1;
+        for (int i = 0; i < 4; i++) {
+            double angle = base + ThreadLocalRandom.current().nextDouble(-1.1, 1.1);
+            double dist = ThreadLocalRandom.current().nextDouble(10, 15);
+            Location goal = at.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+            if (!planTo(b, goal)) {
+                continue;
+            }
+            Location end = b.path.get(b.path.size() - 1);
+            double score = end.distanceSquared(from);
+            if (score > bestScore) {
+                bestScore = score;
+                bestPath = b.path;
+            }
+        }
+        if (bestPath != null) {
+            b.path = bestPath;
+            b.pathAt = 0;
+        }
+    }
+
+    /** 길을 따라 speed 만큼 (틱당 칸) 몸을 옮긴다. */
+    private void stepBot(SBot b, double speed) {
+        Location at = b.body.getLocation();
+        while (b.pathAt < b.path.size()) {
+            Location point = b.path.get(b.pathAt);
+            double tx = point.getBlockX() + 0.5;
+            double tz = point.getBlockZ() + 0.5;
+            double ty = point.getBlockY();
+            double dx = tx - at.getX();
+            double dz = tz - at.getZ();
+            double dy = ty - at.getY();
+            double flat = Math.hypot(dx, dz);
+            if (flat < 0.15) {
+                b.pathAt++;
+                continue;
+            }
+            double move = Math.min(speed, flat);
+            Location next = at.clone().add(dx / flat * move, dy * Math.min(1, move / flat), dz / flat * move);
+            next.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
+            next.setPitch(0);
+            b.body.teleport(next);
+            return;
+        }
+    }
+
+    /** 살인마에게 맞은 봇. saw 면 바로 쓰러진다. */
+    private void struckBot(Survivor v, boolean saw) {
+        SBot b = v.bot;
+        int now = now();
+        Location at = b.body.getLocation();
+        sound(at, Sound.ENTITY_PLAYER_HURT, 1.5f, 0.8f);
+        world.spawnParticle(Particle.DUST, at.clone().add(0, 1, 0), 30, 0.3, 0.4, 0.3, 0,
+                new Particle.DustOptions(Color.fromRGB(150, 0, 0), 1.5f));
+        b.repairGen = -1;
+        b.lastThreat = now;
+        if (killerHas(Perk.SLOPPY_BUTCHER)) {
+            v.mangled = true;
+        }
+        if (!saw && v.state == State.HEALTHY) {
+            v.state = State.INJURED;
+            v.heal = 0;
+            b.hasteUntil = now + 40;
+            b.nextPlan = now;
+            ctx.event("공격: " + v.name + " 부상");
+            return;
+        }
+        v.state = State.DYING;
+        v.heal = 0;
+        b.path.clear();
+        b.body.setPose(Pose.SWIMMING, true);
+        broadcast(text(v.name + " 님이 쓰러졌습니다", NamedTextColor.RED));
+        ctx.event("공격: " + v.name + " 빈사");
+    }
+
+    /** 살인마가 우클릭으로 겨눈 쓰러진 봇. */
+    private Survivor aimedDyingBot(Player k) {
+        Location eye = k.getEyeLocation();
+        Survivor best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        for (Survivor v : survivors.values()) {
+            if (v.bot == null || v.state != State.DYING || v.bot.body == null || !v.bot.body.isValid()) {
+                continue;
+            }
+            double score = aim(eye, v.bot.body.getLocation().add(0, 0.3, 0), 2.8);
+            if (score > bestScore) {
+                bestScore = score;
+                best = v;
+            }
+        }
+        return best;
+    }
+
+    private void carryBot(Player k, Survivor v) {
+        v.state = State.CARRIED;
+        v.wiggles = 0;
+        carried = v.id;
+        carrier = k;
+        k.setWalkSpeed(WALK);
+        v.bot.path.clear();
+        v.bot.nextWiggle = now() + 40;
+        v.bot.body.setPose(Pose.SWIMMING, true);
+        sound(v.bot.body.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1f, 0.6f);
+        ctx.event("업기: " + v.name);
+    }
+
+    private void hookBot(int index, Survivor v) {
+        release();
+        v.hookStage++;
+        v.state = State.HOOKED;
+        hookCount++;
+        v.hook = index;
+        v.rescue = 0;
+        v.selfTries = 0;
+        v.stageLeft = s.hookPhase();
+        Location spot = hookSpot(index);
+        v.bot.body.setPose(Pose.STANDING, false);
+        v.bot.body.teleport(spot);
+        Location shoulder = spot.clone().add(0, 1.4, 0);
+        sound(shoulder, Sound.ITEM_TRIDENT_HIT, 1.5f, 0.6f);
+        sound(shoulder, Sound.ENTITY_PLAYER_HURT, 1.5f, 0.7f);
+        world.spawnParticle(Particle.DUST, shoulder, 30, 0.2, 0.2, 0.2, 0,
+                new Particle.DustOptions(Color.fromRGB(140, 0, 0), 1.4f));
+        ctx.event("갈고리: " + v.name + " " + v.hookStage + "번째");
+        if (killerHas(Perk.POP)) {
+            popUntil = now() + 20 * 45;
+        }
+        if (v.hookStage > 2) {
+            broadcast(text(v.name + " 님이 세 번째로 걸렸습니다", NamedTextColor.DARK_RED));
+            sacrifice(v, v.bot.body);
+            return;
+        }
+        if (v.hookStage == 2) {
+            enterStruggle(v, null);
+        }
+        broadcast(text(v.name + " 님이 갈고리에 걸렸습니다 (" + v.hookStage + "단계)", NamedTextColor.RED));
+    }
+
+    /** 진단: 봇 상태 한 줄씩. */
+    void logBots() {
+        for (Survivor v : survivors.values()) {
+            if (v.bot != null) {
+                Location at = v.bot.body == null ? null : v.bot.body.getLocation();
+                ctx.plugin().getLogger().info("[BD] 봇 테스트 " + v.name + " " + v.state + " 위치=" + (at == null ? "없음"
+                        : at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ()) + " 발전기=" + v.bot.repairGen
+                        + " 길=" + v.bot.path.size());
+            }
+        }
+        for (Spot g : gens) {
+            ctx.plugin().getLogger().info("[BD] 봇 테스트 발전기 " + Math.round(g.progress * 10) / 10.0);
+        }
     }
 
     // ------------------------------------------------------------------ 이벤트 (BlockDeadGame 이 넘겨준다)
@@ -2685,7 +3180,7 @@ final class Match {
         k.getWorld().spawnParticle(Particle.SMOKE, front, 2, 0.1, 0.1, 0.1, 0.01);
         // 맞힘: 앞쪽 2칸 안의 생존자
         for (Survivor victim : survivors.values()) {
-            Player p = Bukkit.getPlayer(victim.id);
+            org.bukkit.entity.LivingEntity p = bodyOf(victim);
             if (p == null || !chaseable(victim) || !p.getWorld().equals(k.getWorld())) {
                 continue;
             }
@@ -2694,7 +3189,14 @@ final class Match {
             to.setY(0);
             if (to.lengthSquared() <= 2.0 * 2.0 && dy < 1.5
                     && (to.lengthSquared() < 0.5 || to.clone().normalize().dot(sawDir) > 0.3)) {
-                sawHit(k, p, victim, now);
+                if (p instanceof Player pp) {
+                    sawHit(k, pp, victim, now);
+                } else {
+                    endSprint(k, now, sawCool(SAW_COOL_HIT));
+                    killerMotion(k, "saw_hit", sawCool(SAW_COOL_HIT));
+                    customOn(p, "power.saw_hit", 2f, 1f);
+                    struckBot(victim, true);
+                }
                 return;
             }
         }
@@ -3166,8 +3668,15 @@ final class Match {
         if (v == null || v.state != State.CARRIED) {
             return;
         }
+        wiggle(v, p);
+    }
+
+    /** 업힌 사람의 몸부림 한 번 (사람은 웅크리기, 봇은 저절로). p 는 봇이면 null. */
+    private void wiggle(Survivor v, Player p) {
         v.wiggles++;
-        notice(p, text("몸부림 " + v.wiggles + "/" + s.wigglePresses(), NamedTextColor.YELLOW));
+        if (p != null) {
+            notice(p, text("몸부림 " + v.wiggles + "/" + s.wigglePresses(), NamedTextColor.YELLOW));
+        }
         // 원작처럼 몸부림치면 업은 쪽이 좌우로 휘청인다
         if (carrier != null && carrier.isValid()) {
             double yaw = Math.toRadians(carrier.getLocation().getYaw());
@@ -3178,7 +3687,12 @@ final class Match {
             org.bukkit.entity.LivingEntity by = carrier;
             release();
             v.state = State.INJURED;
-            p.setWalkSpeed(WALK);
+            if (p != null) {
+                p.setWalkSpeed(WALK);
+            } else if (v.bot != null) {
+                v.bot.hasteUntil = now() + 40;
+                v.bot.lastThreat = now();
+            }
             if (by instanceof Player k) {
                 k.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 3, false, false));
             } else if (by != null && by.equals(bot)) {
@@ -3735,9 +4249,8 @@ final class Match {
     /** 갈고리 앞, 땅에서 무릎 높이쯤 떠서 어깨에 갈고리가 걸리는 자리. 몸은 바깥을 본다. */
     private Location hookSpot(int index) {
         float a = hookYaw.get(index);
-        // 바깥으로 1.4칸, 옆으로 0.3칸: 가운데 갈고리가 한쪽 어깨를 꿰뚫는 자리
-        Location at = hooks.get(index).clone().add(0.5 - Math.sin(a) * 1.4 + Math.cos(a) * 0.3, -0.72,
-                0.5 - Math.cos(a) * 1.4 - Math.sin(a) * 0.3);
+        // 갈고리 바로 앞 가운데, 바깥으로 1.4칸 (갈고리가 등 뒤로 꿰뚫는 자리)
+        Location at = hooks.get(index).clone().add(0.5 - Math.sin(a) * 1.4, -0.72, 0.5 - Math.cos(a) * 1.4);
         at.setYaw((float) Math.toDegrees(Math.PI - a));
         at.setPitch(0f);
         return at;

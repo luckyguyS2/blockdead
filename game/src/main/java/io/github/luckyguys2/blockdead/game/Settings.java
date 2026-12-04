@@ -36,7 +36,8 @@ record Settings(
                 c.getInt("generator.extra-required", 1),
                 positive(c.getDouble("survivor.heal-seconds", 16)),
                 positive(c.getDouble("survivor.bleed-seconds", 240)),
-                Math.max(1, c.getInt("survivor.wiggle-presses", 25)),
+                // 예전 기본값 25 가 남아 있는 설정 파일은 새 기본값 35 로 올린다
+                Math.max(1, c.getInt("survivor.wiggle-presses", 35) == 25 ? 35 : c.getInt("survivor.wiggle-presses", 35)),
                 c.getBoolean("survivor.third-person", true),
                 positive(c.getDouble("hook.phase-seconds", 70)),
                 positive(c.getDouble("hook.rescue-seconds", 1)),

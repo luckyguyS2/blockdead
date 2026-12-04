@@ -47,7 +47,7 @@ run() {  # $1: 이름, 나머지: 콘솔 명령
 }
 
 run first "bd arena build rustyard confirm 20261204"
-run second "bd arena build rustyard confirm 20261204" "bd lobby build" "bd testbot"
+run second "bd arena build rustyard confirm 20261204" "bd lobby build" "bd testbot" "bd testbots"
 
 for f in run-first.log run-second.log; do
   echo "===== $f (BlockDead, 오류) ====="
@@ -57,6 +57,7 @@ done
 grep -q "맵 생성 완료" run-first.log || { echo "맵을 짓지 못함 (첫 실행)"; FAIL=1; }
 grep -q "안개 있음" run-second.log || { echo "두 번째 실행에서 안개 바이옴이 없음"; FAIL=1; }
 grep -q "맵 생성 완료" run-second.log || { echo "맵을 짓지 못함 (두 번째 실행)"; FAIL=1; }
+grep -q "봇 테스트" run-second.log || { echo "생존자 봇 진단이 없음"; FAIL=1; }
 mkdir -p out
 cp run-*.log out/ 2>/dev/null
 cp plugins/BlockDead/maps/*.png out/ 2>/dev/null
