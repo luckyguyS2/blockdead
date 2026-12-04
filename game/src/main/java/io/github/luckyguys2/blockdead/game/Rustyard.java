@@ -70,6 +70,7 @@ final class Rustyard {
             }
         }
         mainCompound();
+        reach = reachable(70, 77);
         placeGenerators();
         placeHooks();
         spawns();
@@ -1203,7 +1204,7 @@ final class Rustyard {
                 if (chosen.size() >= target) {
                     break;
                 }
-                if (chosen.contains(c) || tooClose(c, chosen, spacing) || nearLever(c, 20) || quadrantFull(c, chosen, 4)) {
+                if ((c.length < 3 && !reach(c[0], c[1])) || chosen.contains(c) || tooClose(c, chosen, spacing) || nearLever(c, 20) || quadrantFull(c, chosen, 4)) {
                     continue;
                 }
                 chosen.add(c);
@@ -1269,7 +1270,7 @@ final class Rustyard {
         List<int[]> chosen = new ArrayList<>(fixed);
         List<int[]> candidates = new ArrayList<>();
         for (int[] c : hookCandidates) {
-            if (!nearLever(c, 10) && !tooClose(c, gens, 6)) {
+            if (reach(c[0], c[1]) && !nearLever(c, 10) && !tooClose(c, gens, 6)) {
                 candidates.add(c);
             }
         }
@@ -1316,20 +1317,94 @@ final class Rustyard {
         notes.add("갈고리 " + (placed + fixed.size()) + "개 (멀리 떨어진 곳 " + uncovered + "군데)");
     }
 
+    /**
+     * 생존자는 네 모서리 가까이에서 시작한다. 점프가 없으므로 살인마 시작점에서 걸어서 갈 수 있고
+     * 둘레 3x3이 모두 걸을 수 있는 칸 중 모서리에 가장 가까운 곳을 고른다.
+     */
     private void spawns() {
-        Blocks b = whole();
         int[][] corners = {{5, 5}, {W - 6, 5}, {5, D - 6}, {W - 6, D - 6}};
-        for (int[] c : corners) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    for (int y = 1; y <= 3; y++) {
-                        b.set(c[0] + dx, y, c[1] + dz, "air");
+        for (int[] corner : corners) {
+            int[] best = null;
+            double bestDistance = Double.MAX_VALUE;
+            for (int x = 1; x < W - 1; x++) {
+                for (int z = 1; z < D - 1; z++) {
+                    double d = Math.hypot(x - corner[0], z - corner[1]);
+                    if (d >= bestDistance || !roomy(x, z)) {
+                        continue;
                     }
+                    bestDistance = d;
+                    best = new int[] {x, z};
                 }
             }
-            points.add(new Point(Arena.Kind.SURVIVOR, c[0], FLOOR + 1, c[1]));
+            if (best == null) {
+                notes.add("생존자 시작 자리를 못 찾음");
+                continue;
+            }
+            points.add(new Point(Arena.Kind.SURVIVOR, best[0], FLOOR + 1, best[1]));
         }
         points.add(new Point(Arena.Kind.KILLER, 70, FLOOR + 1, 77));
+    }
+
+    private boolean roomy(int x, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!reach(x + dx, z + dz)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** 맵 안에서 (sx,sz)부터 점프 없이 걸어서 갈 수 있는 칸 (1층 높이만 본다). */
+    private boolean[][] reach = new boolean[W][D];
+
+    private boolean reach(int x, int z) {
+        return x >= 0 && x < W && z >= 0 && z < D && reach[x][z];
+    }
+
+    private boolean[][] reachable(int sx, int sz) {
+        boolean[][] seen = new boolean[W][D];
+        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
+        if (walkable(sx, sz)) {
+            seen[sx][sz] = true;
+            queue.add(new int[] {sx, sz});
+        }
+        int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            int[] c = queue.poll();
+            for (int[] st : steps) {
+                int nx = c[0] + st[0];
+                int nz = c[1] + st[1];
+                if (nx < 0 || nx >= W || nz < 0 || nz >= D || seen[nx][nz] || !walkable(nx, nz)) {
+                    continue;
+                }
+                seen[nx][nz] = true;
+                queue.add(new int[] {nx, nz});
+            }
+        }
+        int count = 0;
+        for (boolean[] row : seen) {
+            for (boolean b : row) {
+                count += b ? 1 : 0;
+            }
+        }
+        notes.add("걸을 수 있는 칸 " + (count * 100 / (W * D)) + "%");
+        return seen;
+    }
+
+    /** 발 높이 칸이 낮은 턱(반 블록 이하)이고, 머리 높이 칸이 비어 있는지. */
+    private boolean walkable(int x, int z) {
+        var feet = world.getBlockAt(x, FLOOR + 1, z);
+        var head = world.getBlockAt(x, FLOOR + 2, z);
+        if (head.getType().isSolid()) {
+            return false;
+        }
+        if (!feet.getType().isSolid()) {
+            return true;
+        }
+        double top = feet.getBoundingBox().getMaxY() - feet.getY();
+        return top <= 0.6 && !world.getBlockAt(x, FLOOR + 3, z).getType().isSolid();
     }
 
     /** 안개 바이옴을 맵 전체에 칠한다. 데이터팩이 없으면 아무것도 안 한다. */
