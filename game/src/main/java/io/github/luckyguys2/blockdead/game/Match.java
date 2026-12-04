@@ -101,6 +101,11 @@ final class Match {
         int hook = -1;
         int locker = -1;
         int wiggles;
+        /** 몸부림 누적 시간(초), 마지막으로 몸부림친 틱 + 여유. */
+        double wiggleTime;
+        int wiggleUntil;
+        /** 2단계에서 놓친 스킬 체크 수 (원작: 최대 3번까지 20초씩 줄어든다). */
+        int struggleFails;
         double stageLeft;
         double bleedLeft;
         double heal;
@@ -290,6 +295,12 @@ final class Match {
     private final List<Float> hookYaw = new ArrayList<>();
     /** 희생으로 부서진 갈고리. 다시 쓸 수 없다. */
     private final Set<Integer> brokenHooks = new HashSet<>();
+    /** 부서진 갈고리가 다시 고쳐지는 틱 (원작: 희생 뒤 60초). */
+    private final Map<Integer, Integer> hookRepairAt = new HashMap<>();
+    /** 생존자를 들고 있을 때 살인마에게만 보이는 갈고리 오라 (갈고리 번호 → 빛나는 복제 모델). */
+    private final Map<Integer, ItemDisplay> hookAuras = new HashMap<>();
+    private static final double WIGGLE_SECONDS = 16;  // 원작: 몸부림 누적 16초면 풀려난다
+    private static final int UNHOOK_PROTECTION = 20 * 30;
     /** 업고 있는 쪽 (살인마 또는 봇). */
     private org.bukkit.entity.LivingEntity carrier;
     private final List<Pallet> pallets = new ArrayList<>();
@@ -667,6 +678,8 @@ final class Match {
         tickMoves(now);
         tickUse(now);
         tickCarry();
+        tickWiggle(now);
+        tickHooksExtra(now);
         tickAuras(now);
         tickPerkAuras(now);
         tickSaw(now);
@@ -921,6 +934,13 @@ final class Match {
                 boolean proven = repairers.size() >= 2 && repairers.stream().anyMatch(p -> has(p.getUniqueId(), Perk.PROVE_THYSELF));
                 g.progress += rate(workers) * (proven ? 1.15 : 1) * DT;
                 repairers.forEach(p -> maybeSkillCheck(p, "gen:" + gens.indexOf(g), now));
+                repairers.forEach(p -> {
+                    Survivor rv = survivors.get(p.getUniqueId());
+                    if (rv != null && rv.protectedUntil > now) {
+                        rv.protectedUntil = 0;
+                        notice(p, text("구출 보호가 끝났습니다", NamedTextColor.GRAY));
+                    }
+                });
                 if (g.progress >= s.repairSeconds()) {
                     completeGenerator(g);
                 }
@@ -1040,6 +1060,14 @@ final class Match {
             if (!has(v.id, Perk.IRON_WILL)) {
                 world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 0.45f,
                         (float) ThreadLocalRandom.current().nextDouble(0.55, 0.7));
+            }
+        }
+        // 구출 보호 중 10% 빠르게
+        if (v.active()) {
+            float want = now < v.protectedUntil ? WALK * 1.1f : WALK;
+            float cur = p.getWalkSpeed();
+            if ((Math.abs(cur - WALK) < 1e-4 || Math.abs(cur - WALK * 1.1f) < 1e-4) && Math.abs(cur - want) > 1e-4) {
+                p.setWalkSpeed(want);
             }
         }
         double mangled = v.mangled ? 0.75 : 1;
@@ -1319,9 +1347,12 @@ final class Match {
                 p.playSound(p, "blockdead:skill." + (grade == 2 ? "great" : "good"), SoundCategory.PLAYERS, 1f, 1f);
                 notice(p, text(grade == 2 ? "대성공!" : "버팀", grade == 2 ? NamedTextColor.GOLD : NamedTextColor.WHITE));
             } else {
-                v.stageLeft -= s.hookPhase() * 0.25;
+                if (v.struggleFails < 3) {
+                    v.struggleFails++;
+                    v.stageLeft -= 20;
+                }
                 p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, 1f, 0.7f);
-                notice(p, text("놓쳤습니다! 남은 시간이 줄었습니다", NamedTextColor.RED));
+                notice(p, text("놓쳤습니다! 남은 시간이 20초 줄었습니다", NamedTextColor.RED));
                 if (v.stageLeft <= 0) {
                     v.hookStage = 3;
                     sacrifice(v, p);
@@ -1672,7 +1703,12 @@ final class Match {
             }
             for (Pallet pallet : pallets) {
                 if (pallet.down && !pallet.broken && flat(at, pallet.center()) <= 1.6 * 1.6) {
-                    vault(p, pallet.center(), pallet.travel(), 10, 0.9);
+                    // 원작: 달리면서 넘으면 빠른 넘기 (살인마에게 큰 소리 알림), 아니면 느리게
+                    boolean fast = p.isSprinting();
+                    vault(p, pallet.center(), pallet.travel(), fast ? 10 : 16, 0.9);
+                    if (fast) {
+                        loudNoise(pallet.center());
+                    }
                     return;
                 }
             }
@@ -1682,7 +1718,11 @@ final class Match {
         }
         for (Window window : windows) {
             if (flat(at, window.center()) <= 1.5 * 1.5 && Math.abs(at.getY() - window.sill.getY()) < 1.2) {
-                vault(p, window.center(), window.travel, isKiller ? 30 : 12, 1.4);
+                boolean fast = !isKiller && p.isSprinting();
+                vault(p, window.center(), window.travel, isKiller ? 30 : fast ? 10 : 18, 1.4);
+                if (fast) {
+                    loudNoise(window.center());
+                }
                 if (isKiller) {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 20, 2, false, false));
                 }
@@ -1814,6 +1854,10 @@ final class Match {
         if (locker.hidden != null) {
             notice(p, text("이미 누가 있습니다", NamedTextColor.GRAY));
             return;
+        }
+        // 달려와서 급하게 들어가면 큰 소리 알림
+        if (p.isSprinting()) {
+            loudNoise(locker.block.clone().add(0.5, 0.5, 0.5));
         }
         locker.hidden = v.id;
         v.locker = index;
@@ -2091,6 +2135,7 @@ final class Match {
     private void carry(org.bukkit.entity.LivingEntity by, Player target, Survivor v) {
         v.state = State.CARRIED;
         v.wiggles = 0;
+        v.wiggleTime = 0;
         carried = v.id;
         carrier = by;
         hang(target);
@@ -2204,6 +2249,7 @@ final class Match {
     /** 2단계: 엔티티의 다리가 내려온다. 스페이스를 계속 눌러 버텨야 한다. */
     private void enterStruggle(Survivor v, Player p) {
         v.hookStage = 2;
+        v.struggleFails = 0;
         v.stageLeft = s.hookPhase();
         v.lastStruggle = now() + 30;
         Location spot = hookSpot(v.hook);
@@ -2275,6 +2321,7 @@ final class Match {
             int hook = v.hook;
             removeLegs(v);
             brokenHooks.add(hook);
+            hookRepairAt.put(hook, now() + 20 * 60);
             Models.set(hookModels.get(hook), "hook_broken");
             sound(hooks.get(hook), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 0.6f);
             v.sacrificeAt = 0;
@@ -2325,7 +2372,8 @@ final class Match {
         p.setWalkSpeed(WALK);
         p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1, false, false));
         // 원작처럼 구출 직후 잠깐 보호. 빌린 시간이면 10초
-        v.protectedUntil = now() + (rescuer != null && has(rescuer.getUniqueId(), Perk.BORROWED_TIME) ? 200 : 100);
+        // 원작 구출 보호: 30초 동안 한 번 맞아도 버티고 10% 빨라진다. 발전기를 고치거나 치료하면 바로 끝난다.
+        v.protectedUntil = now() + UNHOOK_PROTECTION;
         v.dsUntil = now() + 20 * 60;
         sound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, 1f, 1.1f);
         broadcast(text(by == null ? v.name + " 님이 혼자 빠져나왔습니다" : by + " 님이 " + v.name + " 님을 구출했습니다",
@@ -2624,8 +2672,9 @@ final class Match {
                     // 버티기 스킬 체크: 가끔 놓친다
                     if (now >= v.lastStruggle) {
                         v.lastStruggle = now + ThreadLocalRandom.current().nextInt(60, 100);
-                        if (ThreadLocalRandom.current().nextDouble() < 0.08) {
-                            v.stageLeft -= s.hookPhase() * 0.25;
+                        if (ThreadLocalRandom.current().nextDouble() < 0.08 && v.struggleFails < 3) {
+                            v.struggleFails++;
+                            v.stageLeft -= 20;
                             sound(spot, Sound.ENTITY_PLAYER_HURT, 1f, 0.7f);
                         }
                     }
@@ -2771,6 +2820,7 @@ final class Match {
     private void carryBot(Player k, Survivor v) {
         v.state = State.CARRIED;
         v.wiggles = 0;
+        v.wiggleTime = 0;
         carried = v.id;
         carrier = k;
         k.setWalkSpeed(WALK);
@@ -2889,6 +2939,59 @@ final class Match {
     private final Map<String, Aura> auras = new HashMap<>();
 
     /** viewer 에게만 target 의 윤곽선을 ticks 동안 보여 준다. 몸 안에 숨은 작은 모형의 빛나는 테두리. */
+    /** 원작 '큰 소리 알림': 살인마 화면에 노란 기둥 3초 + 소리. */
+    private void loudNoise(Location at) {
+        Player k = killerPlayer();
+        if (k == null) {
+            return;
+        }
+        alerts.add(new Mark(at.clone(), now() + 60, Color.YELLOW));
+        k.playSound(at, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, SoundCategory.PLAYERS, 1.2f, 0.6f);
+    }
+
+    /** 부서진 갈고리 복구와, 생존자를 든 살인마에게 보이는 갈고리 오라. */
+    private void tickHooksExtra(int now) {
+        for (Map.Entry<Integer, Integer> e : new ArrayList<>(hookRepairAt.entrySet())) {
+            if (now >= e.getValue()) {
+                int hook = e.getKey();
+                hookRepairAt.remove(hook);
+                brokenHooks.remove(hook);
+                Models.set(hookModels.get(hook), "hook");
+                sound(hooks.get(hook), Sound.BLOCK_CHAIN_PLACE, 1.2f, 0.6f);
+                world.spawnParticle(Particle.LARGE_SMOKE, hooks.get(hook).clone().add(0.5, 1.5, 0.5), 15, 0.3, 0.6, 0.3, 0.01);
+            }
+        }
+        Player k = killerPlayer();
+        boolean carrying = k != null && carried != null && k.equals(carrier);
+        for (int i = 0; i < hooks.size(); i++) {
+            Location center = hooks.get(i).clone().add(0.5, 0.5, 0.5);
+            boolean want = carrying && !brokenHooks.contains(i) && !hookTaken(i)
+                    && center.getWorld().equals(k.getWorld()) && center.distanceSquared(k.getLocation()) <= 56 * 56;
+            ItemDisplay d = hookAuras.get(i);
+            if (want && (d == null || !d.isValid())) {
+                d = Models.spawn(ctx, center, "hook", (float) (hookYaw.get(i) + Math.PI), 2f);
+                d.setVisibleByDefault(false);
+                d.setGlowing(true);
+                d.setGlowColorOverride(Color.WHITE);
+                d.setViewRange(4f);
+                k.showEntity(ctx.plugin(), d);
+                hookAuras.put(i, d);
+            } else if (!want && d != null) {
+                d.remove();
+                hookAuras.remove(i);
+            }
+        }
+    }
+
+    private boolean hookTaken(int hook) {
+        for (Survivor v : survivors.values()) {
+            if (v.state == State.HOOKED && v.hook == hook) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void aura(Player viewer, org.bukkit.entity.LivingEntity target, int ticks, Color color) {
         if (viewer == null || target == null || viewer.equals(target) || !target.getWorld().equals(viewer.getWorld())) {
             return;
@@ -3653,16 +3756,28 @@ final class Match {
     /** 업힌 사람의 몸부림 한 번 (사람은 웅크리기, 봇은 저절로). p 는 봇이면 null. */
     private void wiggle(Survivor v, Player p) {
         v.wiggles++;
-        if (p != null) {
-            notice(p, text("몸부림 " + v.wiggles + "/" + s.wigglePresses(), NamedTextColor.YELLOW));
-        }
+        // 원작처럼 몸부림은 누적 시간: 한 번 누를 때마다 0.5초 동안 몸부림친 것으로 친다
+        v.wiggleUntil = now() + 10;
         // 원작처럼 몸부림치면 업은 쪽이 좌우로 휘청인다
         if (carrier != null && carrier.isValid()) {
             double yaw = Math.toRadians(carrier.getLocation().getYaw());
             double side = (v.wiggles % 2 == 0 ? 1 : -1) * 0.18;
             carrier.setVelocity(carrier.getVelocity().add(new Vector(-Math.cos(yaw) * side, 0, -Math.sin(yaw) * side)));
         }
-        if (v.wiggles >= s.wigglePresses()) {
+    }
+
+    /** 업힌 사람의 몸부림 시간을 쌓고, 16초가 되면 빠져나온다. */
+    private void tickWiggle(int now) {
+        if (carried == null) {
+            return;
+        }
+        Survivor v = survivors.get(carried);
+        if (v == null || v.state != State.CARRIED || now >= v.wiggleUntil) {
+            return;
+        }
+        v.wiggleTime += DT;
+        Player p = Bukkit.getPlayer(v.id);
+        if (v.wiggleTime >= WIGGLE_SECONDS) {
             org.bukkit.entity.LivingEntity by = carrier;
             release();
             v.state = State.INJURED;
@@ -3825,7 +3940,7 @@ final class Match {
             return Hud.progress("heal", v.heal / s.healSeconds(), NamedTextColor.WHITE);
         }
         if (v.state == State.CARRIED) {
-            return Hud.progress("hook", v.wiggles / (double) s.wigglePresses(), NamedTextColor.YELLOW);
+            return Hud.progress("hook", v.wiggleTime / WIGGLE_SECONDS, NamedTextColor.YELLOW);
         }
         String key = active(holds.get(v.id), now);
         if (key == null || !v.active()) {
