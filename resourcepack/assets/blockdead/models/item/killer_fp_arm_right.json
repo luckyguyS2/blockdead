@@ -1,0 +1,367 @@
+{
+ "textures": {
+  "saw_body": "blockdead:item/saw_body",
+  "saw_dark": "blockdead:item/saw_dark",
+  "saw_grip": "blockdead:item/saw_grip",
+  "saw_cap": "blockdead:item/saw_cap",
+  "saw_bar": "blockdead:item/saw_bar",
+  "saw_chain_u": "blockdead:item/saw_chain_u",
+  "saw_chain_v": "blockdead:item/saw_chain_v",
+  "saw_spin_u": "blockdead:item/saw_spin_u",
+  "saw_spin_v": "blockdead:item/saw_spin_v",
+  "glove": "blockdead:item/glove",
+  "cuff": "blockdead:item/cuff",
+  "killer_sleeve": "blockdead:item/killer_sleeve",
+  "particle": "blockdead:item/saw_body",
+  "hammer_wood": "blockdead:item/hammer_wood",
+  "hammer_head": "blockdead:item/hammer_head",
+  "hammer_face": "blockdead:item/hammer_face",
+  "hammer_tape": "blockdead:item/hammer_tape"
+ },
+ "elements": [
+  {
+   "from": [
+    3.359999999999999,
+    5.220000000000001,
+    8.18
+   ],
+   "to": [
+    8.159999999999998,
+    9.22,
+    12.68
+   ],
+   "faces": {
+    "north": {
+     "texture": "#glove",
+     "uv": [
+      0,
+      0,
+      4.8,
+      4.0
+     ]
+    },
+    "south": {
+     "texture": "#glove",
+     "uv": [
+      0,
+      0,
+      4.8,
+      4.0
+     ]
+    },
+    "east": {
+     "texture": "#glove",
+     "uv": [
+      0,
+      0,
+      4.5,
+      4.0
+     ]
+    },
+    "west": {
+     "texture": "#glove",
+     "uv": [
+      0,
+      0,
+      4.5,
+      4.0
+     ]
+    },
+    "up": {
+     "texture": "#glove",
+     "uv": [
+      0,
+      0,
+      4.8,
+      4.5
+     ]
+    },
+    "down": {
+     "texture": "#glove",
+     "uv": [
+      0,
+      0,
+      4.8,
+      4.5
+     ]
+    }
+   },
+   "rotation": {
+    "origin": [
+     5.759999999999999,
+     7.620000000000001,
+     10.68
+    ],
+    "axis": "x",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    3.159999999999999,
+    5.020000000000001,
+    12.68
+   ],
+   "to": [
+    8.36,
+    9.420000000000002,
+    14.18
+   ],
+   "faces": {
+    "north": {
+     "texture": "#cuff",
+     "uv": [
+      0,
+      0,
+      5.2,
+      4.4
+     ]
+    },
+    "south": {
+     "texture": "#cuff",
+     "uv": [
+      0,
+      0,
+      5.2,
+      4.4
+     ]
+    },
+    "east": {
+     "texture": "#cuff",
+     "uv": [
+      0,
+      0,
+      1.5,
+      4.4
+     ]
+    },
+    "west": {
+     "texture": "#cuff",
+     "uv": [
+      0,
+      0,
+      1.5,
+      4.4
+     ]
+    },
+    "up": {
+     "texture": "#cuff",
+     "uv": [
+      0,
+      0,
+      5.2,
+      1.5
+     ]
+    },
+    "down": {
+     "texture": "#cuff",
+     "uv": [
+      0,
+      0,
+      5.2,
+      1.5
+     ]
+    }
+   },
+   "rotation": {
+    "origin": [
+     5.759999999999999,
+     7.620000000000001,
+     10.68
+    ],
+    "axis": "x",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    3.259999999999999,
+    5.120000000000001,
+    14.18
+   ],
+   "to": [
+    8.259999999999998,
+    9.32,
+    22.68
+   ],
+   "faces": {
+    "north": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      4.2
+     ]
+    },
+    "south": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      4.2
+     ]
+    },
+    "east": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      8.5,
+      4.2
+     ]
+    },
+    "west": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      8.5,
+      4.2
+     ]
+    },
+    "up": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      8.5
+     ]
+    },
+    "down": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      8.5
+     ]
+    }
+   },
+   "rotation": {
+    "origin": [
+     5.759999999999999,
+     7.620000000000001,
+     10.68
+    ],
+    "axis": "x",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    3.259999999999999,
+    5.120000000000001,
+    22.68
+   ],
+   "to": [
+    8.259999999999998,
+    9.32,
+    30.68
+   ],
+   "faces": {
+    "north": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      4.2
+     ]
+    },
+    "south": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      4.2
+     ]
+    },
+    "east": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      8.0,
+      4.2
+     ]
+    },
+    "west": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      8.0,
+      4.2
+     ]
+    },
+    "up": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      8.0
+     ]
+    },
+    "down": {
+     "texture": "#killer_sleeve",
+     "uv": [
+      0,
+      0,
+      5.0,
+      8.0
+     ]
+    }
+   },
+   "rotation": {
+    "origin": [
+     5.759999999999999,
+     7.620000000000001,
+     10.68
+    ],
+    "axis": "x",
+    "angle": 45
+   }
+  }
+ ],
+ "display": {
+  "firstperson_righthand": {
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "firstperson_lefthand": {
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  }
+ }
+}

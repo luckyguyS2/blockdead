@@ -21,7 +21,7 @@ import io.github.luckyguys2.blockdead.api.ModuleContext;
 final class EntityLegs {
 
     private static final Vector3f UP = new Vector3f(0, 1, 0);
-    private static final float[] WIDTH = {0.62f, 0.48f, 0.42f};
+    private static final float[] WIDTH = {0.55f, 0.44f, 0.4f};
 
     private final Location chest;
     /** 다리 뿌리 (가슴 기준). 0번이 정면 위에서 찌르는 다리. */
@@ -37,11 +37,12 @@ final class EntityLegs {
         // 바라보는 쪽(앞)과 오른쪽
         Vector3f f = new Vector3f((float) -Math.sin(yaw), 0, (float) Math.cos(yaw));
         Vector3f r = new Vector3f(-f.z, 0, f.x);
+        // 원작처럼 갈고리를 둘러싸고 낮게: 앞 두 개는 눈높이 위로 조금, 옆 하나, 뒤 하나는 갈고리 기둥 꼭대기에서
         bases = new Vector3f[] {
-                new Vector3f(f).mul(2.0f).add(new Vector3f(r).mul(0.4f)).add(0, 3.4f, 0),
-                new Vector3f(r).mul(2.3f).add(new Vector3f(f).mul(0.5f)).add(0, 3.0f, 0),
-                new Vector3f(r).mul(-2.3f).add(new Vector3f(f).mul(0.4f)).add(0, 3.2f, 0),
-                new Vector3f(f).mul(-1.2f).add(new Vector3f(r).mul(-0.5f)).add(0, 3.9f, 0),
+                new Vector3f(f).mul(2.1f).add(new Vector3f(r).mul(0.7f)).add(0, 1.5f, 0),
+                new Vector3f(f).mul(1.7f).add(new Vector3f(r).mul(-1.4f)).add(0, 1.3f, 0),
+                new Vector3f(r).mul(1.9f).add(new Vector3f(f).mul(0.2f)).add(0, 1.7f, 0),
+                new Vector3f(f).mul(-1.3f).add(0, 2.3f, 0),
         };
         phase = new float[bases.length];
         for (int i = 0; i < bases.length; i++) {
@@ -83,6 +84,7 @@ final class EntityLegs {
     void place(int i, float reach, float wobble, int ticks) {
         Vector3f b = bases[i];
         Vector3f toward = new Vector3f(b).normalize();
+        reach = Math.min(reach, b.length() * 0.8f);
         Vector3f tip = new Vector3f(toward).mul(reach);
         if (wobble > 0) {
             ThreadLocalRandom rnd = ThreadLocalRandom.current();
@@ -94,12 +96,12 @@ final class EntityLegs {
             out.set(1, 0, 0);
         }
         out.normalize();
-        Vector3f knee = new Vector3f(b).add(tip).mul(0.5f).add(new Vector3f(out).mul(1.1f)).add(0, 0.7f, 0);
+        Vector3f knee = new Vector3f(b).add(tip).mul(0.5f).add(new Vector3f(out).mul(0.55f)).add(0, 0.45f, 0);
         Vector3f toKnee = new Vector3f(knee).sub(tip);
         if (toKnee.lengthSquared() < 1e-4) {
             toKnee.set(0, 1, 0);
         }
-        Vector3f joint = new Vector3f(tip).add(toKnee.normalize().mul(1.0f));
+        Vector3f joint = new Vector3f(tip).add(toKnee.normalize().mul(0.75f));
         ItemDisplay[] leg = parts.get(i);
         bone(leg[0], b, knee, WIDTH[0], ticks);
         bone(leg[1], knee, joint, WIDTH[1], ticks);

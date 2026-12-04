@@ -759,10 +759,12 @@ final class Match {
             case "survivor_hands" -> Models.tool("survivor_hands", "손");
             case "killer_weapon" -> Models.tool("killer_weapon", "식칼");
             case "killer_weapon:static" -> Models.tool("killer_weapon", "식칼", false);
-            case "killer_saw" -> Models.tool("killer_saw", "전기톱");
+            case "killer_saw" -> Models.killerHands();
             default -> null;
         };
         p.getInventory().setItem(0, stack);
+        // 3인칭에서 왼손에 든 전기톱 (1인칭에서는 안 보이고 오른손 모델이 두 손을 다 그린다)
+        p.getInventory().setItemInOffHand("killer_saw".equals(kind) ? Models.tool("killer_saw_off", "전기톱", false) : null);
     }
 
     private int nearestHook(org.bukkit.entity.Entity k) {
@@ -1095,12 +1097,14 @@ final class Match {
                 float danger = 1f - (float) Math.max(0, Math.min(1, v.stageLeft / s.hookPhase()));
                 for (int i = 0; i < v.legs.count(); i++) {
                     float sway = (float) Math.sin(now * 0.21 + v.legs.phase(i)) * 0.22f;
-                    float reach = 1.35f - danger * 0.45f + sway + down * 2.4f;
+                    float reach = 1.05f - danger * 0.35f + sway * 0.7f + down * 1.6f;
                     v.legs.place(i, reach, 0.18f, 4);
                 }
-                if (now % 20 == 0) {
-                    world.spawnParticle(Particle.SMOKE, v.legs.base(ThreadLocalRandom.current().nextInt(v.legs.count())),
-                            6, 0.3, 0.3, 0.3, 0.01);
+                // 다리 뿌리는 검은 안개 속에서 나온다 (허공에 떠 보이지 않게)
+                for (int i = 0; i < v.legs.count(); i++) {
+                    Location root = v.legs.base(i);
+                    world.spawnParticle(Particle.LARGE_SMOKE, root, 3, 0.25, 0.25, 0.25, 0.005);
+                    world.spawnParticle(Particle.SQUID_INK, root, 2, 0.2, 0.2, 0.2, 0.01);
                 }
                 if (now % 60 == 0) {
                     sound(spot, Sound.ENTITY_SPIDER_AMBIENT, 0.9f, 0.5f);
@@ -1994,6 +1998,8 @@ final class Match {
         killerReady = now + cooldown;
         checks.remove(v.id);
         attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
+        // 망치를 살짝 던졌다 다시 잡는 동작: 손 모델이 아이템 쿨타임 진행도를 따라 움직인다
+        attacker.setCooldown(Models.killerHands(), cooldown);
         // 맞히면 잠깐 멈춰 서서 무기의 피를 닦는다
         attacker.setWalkSpeed(0f);
         attacker.setVelocity(new Vector(0, Math.min(0, attacker.getVelocity().getY()), 0));
@@ -2347,13 +2353,33 @@ final class Match {
 
     // ------------------------------------------------------------------ 전기톱 (살인마 능력)
 
-    private static final int SAW_REV = 40;       // 시동 2초
-    private static final int SAW_MAX = 60;       // 돌진 최대 3초
+    // 원작 수치 (위키): 시동 2.5초, 시동 중 이동 3.68/4.6 = 80%, 돌진 10.12 m/s = 생존자 달리기(4 m/s)의 2.53배,
+    // 처음 1초는 초당 412도, 그 뒤엔 초당 32도 회전, 쿨타임 맞힘 2.7초 / 부딪힘 2.5초 / 빗나감 2.7초, 쿨 중 이동 40%.
+    // 과부하: 시동/돌진 중 초당 +1.5 (시동 0.5초 넘어야), 8초 안 쓰면 초당 -1, 20 이 차면 20초 동안
+    // 돌진 12 m/s, 시동 5% 빠르게, 쿨타임 10% 짧게.
+    private static final int SAW_REV = 50;
+    private static final int SAW_MAX = 20 * 15;  // 안전장치: 버튼 판정이 꼬여도 15초면 끝난다
     private static final int SAW_RUN_EVERY = 25; // 돌진 소리(1.4초)를 다시 트는 간격: 앞뒤가 겹쳐 이어진다
-    private static final double SAW_SPEED = 0.62; // 틱당 칸 (생존자 달리기의 약 2.3배)
-    private static final double SAW_TURN = Math.toRadians(3.5);
-    /** 돌진을 시작하고 이 틱 동안은 거의 마음대로 꺾인다. */
-    private static final int SAW_FREE_TURN = 8;
+    private static final double RUN = 0.28;      // 생존자 달리기 (틱당 칸)
+    private static final double SAW_SPEED = RUN * 10.12 / 4.0;
+    private static final double SAW_SPEED_OVERDRIVE = RUN * 12.0 / 4.0;
+    private static final double SAW_TURN = Math.toRadians(32.0 / 20);
+    private static final double SAW_TURN_START = Math.toRadians(412.0 / 20);
+    /** 돌진을 시작하고 이 틱(1초) 동안은 빠르게 꺾인다. */
+    private static final int SAW_FREE_TURN = 20;
+    private static final float SAW_REV_WALK = 0.8f;
+    private static final float SAW_COOL_WALK = 0.4f;
+    private static final int SAW_COOL_HIT = 54;
+    private static final int SAW_COOL_BUMP = 50;
+    private static final int SAW_COOL_MISS = 54;
+    private static final double OVERDRIVE_FULL = 20;
+
+    /** 과부하 게이지 (0~20), 과부하가 끝나는 틱, 마지막으로 전기톱을 쓴 틱. */
+    private double overdrive;
+    private int overdriveUntil;
+    private int sawLastUse;
+    /** 돌진이 끝난 뒤 버튼을 한 번 떼야 다시 시동이 걸린다 (꾹 누르고 있으면 반복되던 문제). */
+    private boolean sawNeedRelease;
 
     private enum Saw { IDLE, REV, SPRINT, RECOVER, BUMP }
 
@@ -2507,10 +2533,18 @@ final class Match {
      * 다 걸리면 앞으로 빠르게 돌진한다. 방향은 조금씩만 꺾인다. 맞히면 한 번에 쓰러뜨리고,
      * 벽이나 내려간 판자에 부딪히면 휘청인다. 손을 떼면 멈추고 잠깐 느려진다.
      */
+    private boolean overdriven(int now) {
+        return now < overdriveUntil;
+    }
+
     private void tickSaw(int now) {
         Player k = killerPlayer();
         if (k == null) {
             return;
+        }
+        tickOverdrive(k, now);
+        if (!sawHeld) {
+            sawNeedRelease = false;
         }
         if (stunned() || carried != null) {
             if (saw == Saw.REV || saw == Saw.SPRINT) {
@@ -2520,10 +2554,10 @@ final class Match {
         }
         switch (saw) {
             case IDLE -> {
-                if (sawHeld && now >= sawUntil && !moves.containsKey(killer)) {
+                if (sawHeld && !sawNeedRelease && now >= sawUntil && now >= killerReady && !moves.containsKey(killer)) {
                     saw = Saw.REV;
                     sawTicks = 0;
-                    k.setWalkSpeed(killerWalk() * 0.5f);
+                    k.setWalkSpeed(killerWalk() * SAW_REV_WALK);
                     customOn(k, "power.saw_rev", 2.5f, 1f);
                 }
             }
@@ -2533,12 +2567,17 @@ final class Match {
                     sawUntil = now + 10;
                     return;
                 }
+                sawLastUse = now;
+                if (sawTicks >= 10) {
+                    gainOverdrive(now);
+                }
                 if (sawTicks % 3 == 0) {
                     // 시동 중 배기 연기
                     Location hand = k.getLocation().add(k.getLocation().getDirection().setY(0).multiply(0.6)).add(0, 1.1, 0);
                     k.getWorld().spawnParticle(Particle.SMOKE, hand, 2, 0.08, 0.05, 0.08, 0.01);
                 }
-                if (++sawTicks >= SAW_REV) {
+                int need = overdriven(now) ? (int) Math.round(SAW_REV / 1.05) : SAW_REV;
+                if (++sawTicks >= need) {
                     saw = Saw.SPRINT;
                     sawTicks = 0;
                     sawDir = k.getLocation().getDirection().setY(0);
@@ -2551,7 +2590,11 @@ final class Match {
                     customOn(k, "power.saw_run", 2.5f, 1f);
                 }
             }
-            case SPRINT -> tickSprint(k, now);
+            case SPRINT -> {
+                sawLastUse = now;
+                gainOverdrive(now);
+                tickSprint(k, now);
+            }
             case RECOVER, BUMP -> {
                 if (now >= sawUntil) {
                     saw = Saw.IDLE;
@@ -2561,10 +2604,47 @@ final class Match {
         }
     }
 
+    private void gainOverdrive(int now) {
+        if (overdriven(now)) {
+            return;
+        }
+        overdrive += 1.5 / 20;
+        if (overdrive >= OVERDRIVE_FULL) {
+            overdrive = 0;
+            overdriveUntil = now + 20 * 20;
+            Player k = killerPlayer();
+            if (k != null) {
+                sound(k.getLocation(), Sound.ITEM_FIRECHARGE_USE, 1.5f, 0.6f);
+                sound(k.getLocation(), Sound.BLOCK_FIRE_AMBIENT, 2f, 0.8f);
+                notice(k, text("과부하", NamedTextColor.AQUA));
+            }
+        }
+    }
+
+    /** 과부하 게이지: 경험치 막대에 보인다. 과부하 중에는 남은 시간이 줄어들고 전기톱에서 푸른 불꽃이 난다. */
+    private void tickOverdrive(Player k, int now) {
+        if (!overdriven(now) && saw != Saw.REV && saw != Saw.SPRINT && now - sawLastUse > 20 * 8) {
+            overdrive = Math.max(0, overdrive - 1.0 / 20);
+        }
+        float bar = overdriven(now) ? (overdriveUntil - now) / 400f : (float) (overdrive / OVERDRIVE_FULL);
+        k.setLevel(0);
+        k.setExp(Math.max(0f, Math.min(0.999f, bar)));
+        if (overdriven(now) && now % 3 == 0) {
+            Location saw = k.getLocation().add(k.getLocation().getDirection().setY(0).multiply(0.6)).add(0, 1.0, 0);
+            k.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, saw, 2, 0.12, 0.08, 0.12, 0.01);
+        }
+    }
+
+    /** 쿨타임 틱 (과부하 중 10% 짧게). */
+    private int sawCool(int ticks) {
+        return overdriven(now()) ? (int) Math.round(ticks * 0.9) : ticks;
+    }
+
     private void tickSprint(Player k, int now) {
         sawTicks++;
         if (!sawHeld || sawTicks > SAW_MAX) {
-            endSprint(k, now, 30);
+            // 원작처럼 버튼을 떼면 돌진이 끝나고 빗나감 쿨타임
+            endSprint(k, now, sawCool(SAW_COOL_MISS));
             return;
         }
         // 바라보는 쪽으로 조금씩만 꺾는다
@@ -2575,11 +2655,11 @@ final class Match {
             double wanted = Math.atan2(look.getZ(), look.getX());
             double diff = Math.atan2(Math.sin(wanted - current), Math.cos(wanted - current));
             // 돌진 직후 잠깐은 원하는 쪽으로 확 꺾을 수 있다
-            double limit = sawTicks <= SAW_FREE_TURN ? Math.toRadians(30) : SAW_TURN;
+            double limit = sawTicks <= SAW_FREE_TURN ? SAW_TURN_START : SAW_TURN;
             double turned = current + Math.max(-limit, Math.min(limit, diff));
             sawDir = new Vector(Math.cos(turned), 0, Math.sin(turned));
         }
-        Vector v = sawDir.clone().multiply(SAW_SPEED);
+        Vector v = sawDir.clone().multiply(overdriven(now) ? SAW_SPEED_OVERDRIVE : SAW_SPEED);
         v.setY(Math.min(0, k.getVelocity().getY()));
         k.setVelocity(v);
         if (sawTicks % SAW_RUN_EVERY == 0) {
@@ -2619,15 +2699,17 @@ final class Match {
         k.setVelocity(new Vector(0, Math.min(0, k.getVelocity().getY()), 0));
         saw = Saw.RECOVER;
         sawUntil = now + recover;
-        k.setWalkSpeed(killerWalk() * 0.5f);
+        sawNeedRelease = true;
+        k.setWalkSpeed(killerWalk() * SAW_COOL_WALK);
     }
 
     private void bump(Player k, int now) {
         stopSawSounds();
         k.setVelocity(sawDir.clone().multiply(-0.25).setY(0.05));
         saw = Saw.BUMP;
-        sawUntil = now + 50;
-        k.setWalkSpeed(0f);
+        sawUntil = now + sawCool(SAW_COOL_BUMP);
+        sawNeedRelease = true;
+        k.setWalkSpeed(killerWalk() * SAW_COOL_WALK);
         customOn(k, "power.saw_bump", 2f, 1f);
         Location look = k.getLocation();
         look.setPitch(Math.max(-50f, look.getPitch() - 20f));
@@ -2637,7 +2719,7 @@ final class Match {
     }
 
     private void sawHit(Player k, Player victim, Survivor v, int now) {
-        endSprint(k, now, 40);
+        endSprint(k, now, sawCool(SAW_COOL_HIT));
         customOn(victim, "power.saw_hit", 2f, 1f);
         Particle.DustOptions blood = new Particle.DustOptions(Color.fromRGB(150, 0, 0), 1.6f);
         victim.getWorld().spawnParticle(Particle.DUST, victim.getLocation().add(0, 1, 0), 40, 0.4, 0.5, 0.4, 0, blood);
@@ -2719,6 +2801,7 @@ final class Match {
     static org.bukkit.entity.Husk spawnBot(World world, Location at, double scale) {
         return world.spawn(at, org.bukkit.entity.Husk.class, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, h -> {
             keepInPeaceful(h);
+            h.setCollidable(false); // 사람을 밀지 않는다 (갈고리에 걸린 사람이 밀려 시야가 가리던 문제)
             h.setAdult();
             h.setSilent(true);
             h.setPersistent(false);
@@ -2732,6 +2815,7 @@ final class Match {
             eq.setLeggings(Models.outfit(EquipmentSlot.LEGS));
             eq.setBoots(Models.outfit(EquipmentSlot.FEET));
             eq.setItemInMainHand(Models.tool("killer_saw", "전기톱", false));
+            eq.setItemInOffHand(Models.tool("killer_saw_off", "전기톱", false));
             for (EquipmentSlot slot : EquipmentSlot.values()) {
                 try {
                     eq.setDropChance(slot, 0f);
@@ -2804,6 +2888,12 @@ final class Match {
                 if (bot.getLocation().distanceSquared(spot) <= 2.2 * 2.2) {
                     hookCarried(hook);
                     botIgnore.put(v(hook), now + 200);
+                    // 걸고 나면 원작 살인마처럼 자리를 뜬다 (걸린 사람 앞을 막거나 밀지 않게)
+                    if (!gens.isEmpty()) {
+                        Spot g = gens.get(ThreadLocalRandom.current().nextInt(gens.size()));
+                        bot.getPathfinder().moveTo(g.center(), 1.0);
+                        botWanderAt = now + 200;
+                    }
                 } else if (now % 10 == 0) {
                     bot.getPathfinder().moveTo(spot, 1.0);
                 }
@@ -3588,7 +3678,7 @@ final class Match {
         float a = hookYaw.get(index);
         Location at = hooks.get(index).clone().add(0.5 - Math.sin(a) * 1.4, -0.72, 0.5 - Math.cos(a) * 1.4);
         at.setYaw((float) Math.toDegrees(Math.PI - a));
-        at.setPitch(10f);
+        at.setPitch(0f);
         return at;
     }
 

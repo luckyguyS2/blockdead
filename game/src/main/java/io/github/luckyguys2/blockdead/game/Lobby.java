@@ -543,7 +543,8 @@ final class Lobby {
         p.getInventory().setChestplate(Models.outfit(EquipmentSlot.CHEST));
         p.getInventory().setLeggings(Models.outfit(EquipmentSlot.LEGS));
         p.getInventory().setBoots(Models.outfit(EquipmentSlot.FEET));
-        p.getInventory().setItemInMainHand(Models.tool("killer_saw", "전기톱", false));
+        p.getInventory().setItemInMainHand(Models.killerHands());
+        p.getInventory().setItemInOffHand(Models.tool("killer_saw_off", "전기톱", false));
         AttributeInstance scale = p.getAttribute(Attribute.SCALE);
         if (scale != null && scale.getModifier(scaleKey) == null) {
             scale.addModifier(new AttributeModifier(scaleKey, 0.12, AttributeModifier.Operation.ADD_NUMBER,
