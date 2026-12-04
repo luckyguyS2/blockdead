@@ -92,6 +92,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         context.listen(this);
         setupMapWorld();
         lobby.start();
+        context.runTimer(Music::tickPreviews, 2, 2);
         if (lobby.config().sendOnJoin() && lobby.built()) {
             context.runLater(() -> Bukkit.getOnlinePlayers().forEach(lobby::enter), 20);
         }
@@ -330,6 +331,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             case "hello" -> say(sender, messages.getString("hello", "안녕하세요"), NamedTextColor.GOLD);
             case "hud" -> hud(sender, args);
             case "lobby" -> lobbyCommand(sender, args);
+            case "music" -> music(sender, args);
             case "pack" -> {
                 say(sender, "리소스팩: " + pack.status(), NamedTextColor.WHITE);
                 if (sender instanceof Player player) {
@@ -545,6 +547,41 @@ public final class BlockDeadGame implements GameModule, Listener {
             throw error;
         }
         return null;
+    }
+
+    /** /bd music 곡: 혼자서도 곡을 들어 볼 수 있게. */
+    private void music(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
+            return;
+        }
+        String which = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        String track = switch (which) {
+            case "far", "1" -> "music.tr1";
+            case "mid", "2" -> "music.tr2";
+            case "near", "3" -> "music.tr3";
+            case "chase" -> "music.chase";
+            case "lobby" -> "music.lobby";
+            default -> null;
+        };
+        if (which.equals("start")) {
+            Music.sting(player, "music.chase_start", 1f);
+            say(sender, "추격 시작음", NamedTextColor.GRAY);
+            return;
+        }
+        if (which.equals("stop")) {
+            Music.endPreview(player);
+            say(sender, "미리듣기를 멈췄습니다.", NamedTextColor.GRAY);
+            return;
+        }
+        if (track == null) {
+            say(sender, "/bd music far|mid|near|chase|start|lobby|stop", NamedTextColor.GRAY);
+            say(sender, "far, mid, near = 공포 반경 (살인마가 32, 22, 12칸 안), chase = 추격, start = 추격 시작음",
+                    NamedTextColor.GRAY);
+            return;
+        }
+        Music.preview(player, track);
+        say(sender, "반복해서 들려 드립니다. 멈추기: /bd music stop", NamedTextColor.GREEN);
     }
 
     /** /bd lobby [build|auto on|off] */
@@ -897,10 +934,12 @@ public final class BlockDeadGame implements GameModule, Listener {
         boolean admin = sender.hasPermission(ADMIN);
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            options.addAll(List.of("join", "leave", "lobby", "hello", "pack", "hud"));
+            options.addAll(List.of("join", "leave", "lobby", "music", "hello", "pack", "hud"));
             if (admin) {
                 options.addAll(List.of("arena", "start", "stop", "check", "testerror"));
             }
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("music")) {
+            options.addAll(List.of("far", "mid", "near", "chase", "start", "lobby", "stop"));
         } else if (admin) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2 && sub.equals("lobby")) {

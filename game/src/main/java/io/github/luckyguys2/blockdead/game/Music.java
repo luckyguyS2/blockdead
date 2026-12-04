@@ -27,6 +27,8 @@ final class Music {
     private record Playing(String track, int next) {}
 
     private static final Map<UUID, Playing> PLAYING = new HashMap<>();
+    /** /bd music 로 듣고 있는 곡. 그동안 게임 음악은 끼어들지 않는다. */
+    private static final Map<UUID, String> PREVIEW = new HashMap<>();
 
     private Music() {}
 
@@ -35,6 +37,10 @@ final class Music {
      * 다른 곡이면 now 가 true 일 때 바로, 아니면 지금 곡이 끝난 뒤 바꾼다 (멀어질 때 갑자기 끊기지 않게).
      */
     static void play(Player p, String track, float volume, boolean now) {
+        String preview = PREVIEW.get(p.getUniqueId());
+        if (preview != null && !preview.equals(track)) {
+            return;
+        }
         int tick = Bukkit.getCurrentTick();
         Playing current = PLAYING.get(p.getUniqueId());
         if (current != null && tick < current.next() && (current.track().equals(track) || !now)) {
@@ -69,5 +75,23 @@ final class Music {
 
     static void forget(UUID id) {
         PLAYING.remove(id);
+        PREVIEW.remove(id);
+    }
+
+    static void preview(Player p, String track) {
+        PREVIEW.put(p.getUniqueId(), track);
+        play(p, track, 1f, true);
+    }
+
+    static void endPreview(Player p) {
+        if (PREVIEW.remove(p.getUniqueId()) != null) {
+            stop(p);
+        }
+    }
+
+    /** 미리듣기 곡이 끝나면 다시 튼다. 2틱마다. */
+    static void tickPreviews() {
+        PREVIEW.entrySet().removeIf(e -> Bukkit.getPlayer(e.getKey()) == null);
+        PREVIEW.forEach((id, track) -> play(Bukkit.getPlayer(id), track, 1f, true));
     }
 }
