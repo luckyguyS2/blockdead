@@ -47,14 +47,19 @@ SCALE = 0.55
 
 
 def hammer():
+    """원작 힐빌리 망치: 곡괭이에 가까운 모양. 한쪽은 뭉툭한 망치 면, 반대쪽은 아래로 휜 긴 뾰족 날."""
     return [
         el([7, -10, 7], [9, 15, 9], "hammer_wood"),
         el([6.7, -10, 6.7], [9.3, -3, 9.3], "hammer_tape"),
-        el([6.6, 13.5, 6.6], [9.4, 15.5, 9.4], "hammer_head"),
-        el([2.5, 15, 5.5], [13.5, 21, 10.5], "hammer_head"),
-        el([1.5, 15.5, 6], [2.5, 20.5, 10], "hammer_face"),
-        el([13.5, 16, 6.5], [15, 20, 9.5], "hammer_face"),
-        el([6.5, 21, 6.5], [9.5, 22, 9.5], "hammer_head"),
+        el([6.6, 13, 6.6], [9.4, 14.5, 9.4], "hammer_head"),
+        el([6, 14.5, 6], [10, 19.5, 10], "hammer_head"),       # 머리 가운데 (자루 끼우는 곳)
+        el([3, 15, 6.5], [6, 19, 9.5], "hammer_head"),         # 뭉툭한 쪽
+        el([2, 15.5, 7], [3, 18.5, 9], "hammer_face"),
+        el([10, 15.5, 7], [13.5, 18.8, 9], "hammer_head"),     # 곡괭이 날: 점점 가늘고 아래로 휜다
+        el([13.5, 15, 7.3], [16.5, 18, 8.7], "hammer_head"),
+        el([16.5, 14.2, 7.6], [19, 16.8, 8.4], "hammer_head"),
+        el([19, 13.2, 7.8], [21, 15.4, 8.2], "hammer_face"),
+        el([6.5, 19.5, 6.5], [9.5, 20.3, 9.5], "hammer_head"),
     ]
 
 
@@ -178,8 +183,8 @@ if __name__ == "__main__":
     entries.append({"threshold": start, "model": saw.ref("killer_fp_hammer")})
     hammer_anim = {"type": "minecraft:range_dispatch", "property": "minecraft:cooldown", "entries": entries,
                    "fallback": saw.ref("killer_fp_hammer")}
-    idle = {"type": "minecraft:composite", "models": [saw.ref("killer_fp_saw_side"), saw.ref("killer_fp_arm_right"),
-                                                      hammer_anim]}
+    # 원작처럼 전기톱을 안 쓸 때는 1인칭에 망치만 보인다
+    idle = {"type": "minecraft:composite", "models": [saw.ref("killer_fp_arm_right"), hammer_anim]}
     item = json.loads((ROOT / "items" / "killer_saw.json").read_text())
     first = item["model"]["cases"][0]["model"]
     first["on_false"] = idle

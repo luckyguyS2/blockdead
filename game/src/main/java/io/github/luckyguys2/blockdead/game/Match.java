@@ -2380,6 +2380,10 @@ final class Match {
     private int sawLastUse;
     /** 돌진이 끝난 뒤 버튼을 한 번 떼야 다시 시동이 걸린다 (꾹 누르고 있으면 반복되던 문제). */
     private boolean sawNeedRelease;
+    /** 시동 게이지 (틱). 원작처럼 버튼을 떼도 바로 0 이 되지 않고 천천히 줄어든다. */
+    private double sawCharge;
+    /** 돌진 중 최근 몇 틱 동안 실제로 움직인 거리 (부딪힘 판정). */
+    private final java.util.ArrayDeque<Double> sawMoves = new java.util.ArrayDeque<>();
 
     private enum Saw { IDLE, REV, SPRINT, RECOVER, BUMP }
 
@@ -2523,6 +2527,7 @@ final class Match {
         }
         saw = Saw.IDLE;
         sawTicks = 0;
+        sawCharge = 0;
         if (k != null && !stunned()) {
             k.setWalkSpeed(killerWalk());
         }
@@ -2559,15 +2564,21 @@ final class Match {
                     sawTicks = 0;
                     k.setWalkSpeed(killerWalk() * SAW_REV_WALK);
                     customOn(k, "power.saw_rev", 2.5f, 1f);
+                } else if (sawCharge > 0) {
+                    sawCharge = Math.max(0, sawCharge - 1);
                 }
             }
             case REV -> {
                 if (!sawHeld) {
-                    cancelSaw(k);
-                    sawUntil = now + 10;
+                    // 떼면 시동이 멈추고 게이지는 천천히 빠진다 (다시 누르면 남은 만큼부터)
+                    stopSawSounds();
+                    saw = Saw.IDLE;
+                    k.setWalkSpeed(killerWalk());
+                    sawUntil = now + 4;
                     return;
                 }
                 sawLastUse = now;
+                sawTicks++;
                 if (sawTicks >= 10) {
                     gainOverdrive(now);
                 }
@@ -2576,10 +2587,12 @@ final class Match {
                     Location hand = k.getLocation().add(k.getLocation().getDirection().setY(0).multiply(0.6)).add(0, 1.1, 0);
                     k.getWorld().spawnParticle(Particle.SMOKE, hand, 2, 0.08, 0.05, 0.08, 0.01);
                 }
-                int need = overdriven(now) ? (int) Math.round(SAW_REV / 1.05) : SAW_REV;
-                if (++sawTicks >= need) {
+                sawCharge += overdriven(now) ? 1.05 : 1.0;
+                if (sawCharge >= SAW_REV) {
                     saw = Saw.SPRINT;
                     sawTicks = 0;
+                    sawCharge = 0;
+                    sawMoves.clear();
                     sawDir = k.getLocation().getDirection().setY(0);
                     if (sawDir.lengthSquared() < 1e-4) {
                         sawDir = new Vector(0, 0, 1);
@@ -2621,14 +2634,11 @@ final class Match {
         }
     }
 
-    /** 과부하 게이지: 경험치 막대에 보인다. 과부하 중에는 남은 시간이 줄어들고 전기톱에서 푸른 불꽃이 난다. */
+    /** 과부하 게이지 (화면 오른쪽 아래 막대). 과부하 중에는 남은 시간이 줄어들고 전기톱에서 푸른 불꽃이 난다. */
     private void tickOverdrive(Player k, int now) {
         if (!overdriven(now) && saw != Saw.REV && saw != Saw.SPRINT && now - sawLastUse > 20 * 8) {
             overdrive = Math.max(0, overdrive - 1.0 / 20);
         }
-        float bar = overdriven(now) ? (overdriveUntil - now) / 400f : (float) (overdrive / OVERDRIVE_FULL);
-        k.setLevel(0);
-        k.setExp(Math.max(0f, Math.min(0.999f, bar)));
         if (overdriven(now) && now % 3 == 0) {
             Location saw = k.getLocation().add(k.getLocation().getDirection().setY(0).multiply(0.6)).add(0, 1.0, 0);
             k.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, saw, 2, 0.12, 0.08, 0.12, 0.01);
@@ -2682,16 +2692,38 @@ final class Match {
                 return;
             }
         }
-        // 부딪힘: 거의 못 나갔으면 벽이나 판자에 막힌 것
+        // 부딪힘: 서버가 받는 위치는 틱마다 들쭉날쭉해서 한 틱만 보면 안 부딪혀도 멈춘 걸로 잡힌다.
+        // 최근 4틱 동안 거의 못 나갔고, 실제로 앞이 막혀 있을 때만 부딪힌 것으로 본다.
         Location at = k.getLocation();
-        if (sawTicks > 4) {
-            double moved = Math.hypot(at.getX() - sawLast.getX(), at.getZ() - sawLast.getZ());
-            if (moved < 0.22) {
+        sawMoves.addLast(Math.hypot(at.getX() - sawLast.getX(), at.getZ() - sawLast.getZ()));
+        while (sawMoves.size() > 4) {
+            sawMoves.removeFirst();
+        }
+        if (sawTicks > 6 && sawMoves.size() == 4) {
+            double moved = 0;
+            for (double d : sawMoves) {
+                moved += d;
+            }
+            if (moved < SAW_SPEED * 4 * 0.3 && blockedAhead(k)) {
                 bump(k, now);
                 return;
             }
         }
         sawLast = at;
+    }
+
+    /** 돌진 방향 바로 앞(0.6칸)에 발이나 머리 높이로 막는 블록이 있는지. */
+    private boolean blockedAhead(Player k) {
+        Location base = k.getLocation();
+        for (double reach : new double[] {0.45, 0.75}) {
+            for (double up : new double[] {0.3, 1.2}) {
+                org.bukkit.block.Block b = base.clone().add(sawDir.clone().multiply(reach)).add(0, up, 0).getBlock();
+                if (b.isCollidable() || b.getType() == Material.BARRIER) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void endSprint(Player k, int now, int recover) {
@@ -3201,8 +3233,8 @@ final class Match {
             }
             Component bar = null;
             if (id.equals(killer)) {
-                if (saw == Saw.REV) {
-                    bar = Hud.progress("kick", sawTicks / (double) SAW_REV, NamedTextColor.RED);
+                if (saw == Saw.REV || (saw == Saw.IDLE && sawCharge > 0)) {
+                    bar = Hud.progress("saw", sawCharge / SAW_REV, NamedTextColor.RED);
                 } else if (killerHoldKey != null) {
                     double needed = killerHoldKey.startsWith("gen:") ? s.kickSeconds() : s.palletBreakSeconds();
                     bar = Hud.progress("kick", killerHoldTicks / (needed * 20), NamedTextColor.RED);
@@ -3212,10 +3244,17 @@ final class Match {
                 bar = v == null || !v.state.alive() ? null : activity(v, now);
             }
             int side = hudLeft.getOrDefault(id, Hud.DEFAULT_LEFT);
-            Component board = Component.text()
+            TextComponent.Builder boardB = Component.text()
                     .append(Hud.board(boardRows, gensLeft, powered, side))
-                    .append(perkHud(id, now, side))
-                    .build();
+                    .append(perkHud(id, now, side));
+            if (id.equals(killer)) {
+                // 과부하 게이지: 차는 중엔 하늘색, 과부하 중엔 남은 시간이 파랗게 깜빡인다
+                boolean on = overdriven(now);
+                double ratio = on ? (overdriveUntil - now) / 400.0 : overdrive / OVERDRIVE_FULL;
+                boardB.append(Hud.meter(ratio, on ? (now / 5 % 2 == 0 ? NamedTextColor.BLUE : NamedTextColor.AQUA)
+                        : NamedTextColor.DARK_AQUA, side));
+            }
+            Component board = boardB.build();
             p.sendActionBar(bar == null ? board : Component.text().append(board).append(bar).build());
         }
     }

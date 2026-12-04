@@ -55,10 +55,6 @@
       "models": [
        {
         "type": "minecraft:model",
-        "model": "blockdead:item/killer_fp_saw_side"
-       },
-       {
-        "type": "minecraft:model",
         "model": "blockdead:item/killer_fp_arm_right"
        },
        {
