@@ -3,8 +3,10 @@ package io.github.luckyguys2.blockdead.game;
 import io.github.luckyguys2.blockdead.api.ModuleContext;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,20 +16,26 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 import org.bukkit.entity.TextDisplay;
@@ -42,13 +50,19 @@ import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
-/** 경기 한 판. 우클릭을 누르고 있으면 클라이언트가 4틱마다 우클릭을 다시 보내는 점을 이용해 '유지'를 판정한다. */
+/**
+ * 경기 한 판. 우클릭을 누르고 있으면 클라이언트가 4틱마다 우클릭을 다시 보내는 점을 이용해 '유지'를 판정한다.
+ * 스페이스는 PlayerInputEvent 로 받는다: 스킬 체크, 판자 내리기, 넘기.
+ */
 final class Match {
 
     private static final int HOLD_TICKS = 8;
     private static final float WALK = 0.2f;
     private static final double DT = 0.05;
+    private static final int CELLS = 30;
+    private static final double TERROR_RADIUS = 32;
 
     enum State {
         HEALTHY("건강"), INJURED("부상"), DYING("빈사"), CARRIED("업힘"),
@@ -75,6 +89,7 @@ final class Match {
         State state = State.HEALTHY;
         int hookStage;
         int hook = -1;
+        int locker = -1;
         int wiggles;
         double stageLeft;
         double bleedLeft;
@@ -86,6 +101,11 @@ final class Match {
             this.name = name;
             this.bleedLeft = bleed;
         }
+
+        /** 움직이고 상호작용할 수 있는 상태 (로커 안은 제외). */
+        boolean active() {
+            return state.standing() && locker < 0;
+        }
     }
 
     static final class Spot {
@@ -94,6 +114,7 @@ final class Match {
         boolean done;
         boolean regressing;
         TextDisplay label;
+        ItemDisplay model;
 
         Spot(Location block) {
             this.block = block;
@@ -104,7 +125,69 @@ final class Match {
         }
     }
 
+    static final class Pallet {
+        final Location gap;
+        /** 판자가 놓이는 방향. 통로는 그 수직 방향이다. */
+        final boolean spanX;
+        boolean down;
+        boolean broken;
+        ItemDisplay model;
+
+        Pallet(Location gap, boolean spanX) {
+            this.gap = gap;
+            this.spanX = spanX;
+        }
+
+        Location center() {
+            return gap.clone().add(0.5, 0, 0.5);
+        }
+
+        Vector travel() {
+            return spanX ? new Vector(0, 0, 1) : new Vector(1, 0, 0);
+        }
+    }
+
+    static final class Window {
+        final Location sill;
+        final Vector travel;
+
+        Window(Location sill, Vector travel) {
+            this.sill = sill;
+            this.travel = travel;
+        }
+
+        Location center() {
+            return sill.clone().add(0.5, 0, 0.5);
+        }
+    }
+
+    static final class Locker {
+        final Location block;
+        final float angle;
+        UUID hidden;
+        ItemDisplay model;
+
+        Locker(Location block, float angle) {
+            this.block = block;
+            this.angle = angle;
+        }
+
+        Location exit() {
+            double dx = -Math.sin(angle);
+            double dz = -Math.cos(angle);
+            Location at = block.clone().add(0.5 + dx * 1.1, 0, 0.5 + dz * 1.1);
+            at.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
+            return at;
+        }
+    }
+
     private record Hold(String key, int tick) {}
+
+    private record SkillCheck(String key, int appear, int zone, int duration) {}
+
+    private record Move(Location from, Location to, int start, int duration, double arc) {}
+
+    private record Mark(Location at, int until, Color color) {}
 
     private final ModuleContext ctx;
     private final Settings s;
@@ -115,12 +198,27 @@ final class Match {
     private final Runnable onFinish;
     private final NamespacedKey cameraKey;
     private final NamespacedKey jumpKey;
+    private final Location arenaCenter;
     private final Map<UUID, Survivor> survivors = new LinkedHashMap<>();
     private final Map<UUID, PlayerSnapshot> snapshots = new LinkedHashMap<>();
     private final Map<UUID, Hold> holds = new HashMap<>();
+    private final Map<UUID, SkillCheck> checks = new HashMap<>();
+    private final Map<UUID, Integer> nextCheck = new HashMap<>();
+    private final Map<UUID, Integer> penaltyUntil = new HashMap<>();
+    private final Map<UUID, Integer> heartbeatAt = new HashMap<>();
+    private final Map<UUID, Boolean> jumping = new HashMap<>();
+    private final Map<UUID, Move> moves = new HashMap<>();
+    private final Deque<Mark> marks = new ArrayDeque<>();
+    private final List<Mark> alerts = new ArrayList<>();
+    private final Map<Location, BlockData> changed = new LinkedHashMap<>();
     private final List<Spot> gens = new ArrayList<>();
     private final List<Spot> gates = new ArrayList<>();
     private final List<Location> hooks = new ArrayList<>();
+    private final List<ItemDisplay> hookModels = new ArrayList<>();
+    private final List<Pallet> pallets = new ArrayList<>();
+    private final List<Window> windows = new ArrayList<>();
+    private final List<Locker> lockers = new ArrayList<>();
+    private final List<Location> unusedGens = new ArrayList<>();
     private final int required;
 
     private BukkitTask ticker;
@@ -130,8 +228,8 @@ final class Match {
     private int doneCount;
     private int startTick;
     private int killerReady;
-    private int kickTicks;
-    private String kickKey;
+    private int killerHoldTicks;
+    private String killerHoldKey;
     private UUID carried;
     private double collapseLeft = -1;
 
@@ -151,15 +249,26 @@ final class Match {
         }
         int n = survivors.size();
         List<Location> spots = new ArrayList<>(arena.locations(Arena.Kind.GENERATOR));
+        this.arenaCenter = average(spots);
         Collections.shuffle(spots);
         int spawned = Math.min(spots.size(), n + s.extraSpawned());
         this.required = Math.max(1, Math.min(spawned, n + s.extraRequired()));
         spots.subList(0, spawned).forEach(l -> gens.add(new Spot(l)));
+        unusedGens.addAll(spots.subList(spawned, spots.size()));
         arena.locations(Arena.Kind.GATE).forEach(l -> gates.add(new Spot(l)));
         hooks.addAll(arena.locations(Arena.Kind.HOOK));
+        for (Location gap : arena.locations(Arena.Kind.PALLET)) {
+            pallets.add(new Pallet(gap, solid(gap, 1, 0) || solid(gap, -1, 0)));
+        }
+        for (Location sill : arena.locations(Arena.Kind.WINDOW)) {
+            boolean wallAlongX = solid(sill, 1, 0) || solid(sill, -1, 0);
+            windows.add(new Window(sill, wallAlongX ? new Vector(0, 0, 1) : new Vector(1, 0, 0)));
+        }
+        for (Location block : arena.locations(Arena.Kind.LOCKER)) {
+            lockers.add(new Locker(block, facing(block)));
+        }
     }
 
-    /** 필요한 발전기 수. 시작 전에 맵의 발전기 수와 비교하는 데 쓴다. */
     static int requiredFor(Settings s, int survivors) {
         return survivors + s.extraRequired();
     }
@@ -184,11 +293,27 @@ final class Match {
             k.showTitle(Title.title(text("살인마", NamedTextColor.RED),
                     text("생존자를 쓰러뜨려 갈고리에 거세요", NamedTextColor.GRAY)));
         }
+        // 이번 판에 쓰지 않는 발전기는 치워 두었다가 끝나면 되돌린다.
+        for (Location unused : unusedGens) {
+            change(unused, Material.AIR);
+        }
         for (Spot g : gens) {
             g.label = label(g.block);
+            g.model = Models.spawn(ctx, g.center(), "generator", facing(g.block), 1f);
         }
         for (Spot g : gates) {
             g.label = label(g.block);
+            g.model = Models.spawn(ctx, g.center(), "exit_switch", facing(g.block), 1f);
+        }
+        for (Location hook : hooks) {
+            hookModels.add(Models.spawn(ctx, hook.clone().add(0.5, 0.5, 0.5), "hook", facing(hook), 1f));
+        }
+        for (Pallet pallet : pallets) {
+            pallet.model = Models.spawn(ctx, pallet.center().add(0, 0.5, 0), "pallet", 0f, 1f);
+            Models.pallet(pallet.model, pallet.spanX, false);
+        }
+        for (Locker locker : lockers) {
+            locker.model = Models.spawn(ctx, locker.block.clone().add(0.5, 0.5, 0.5), "locker", locker.angle, 1.02f);
         }
         updateLabels();
         ticker = ctx.runTimer(this::tick, 1L, 1L);
@@ -251,11 +376,16 @@ final class Match {
         }
         snapshots.clear();
         for (Spot spot : gens) {
-            removeLabel(spot);
+            removeVisuals(spot);
         }
         for (Spot spot : gates) {
-            removeLabel(spot);
+            removeVisuals(spot);
         }
+        hookModels.forEach(ItemDisplay::remove);
+        pallets.forEach(p -> remove(p.model));
+        lockers.forEach(l -> remove(l.model));
+        changed.forEach((at, data) -> at.getBlock().setBlockData(data, false));
+        changed.clear();
         ctx.event("경기 종료: " + reason + " (탈출 " + escaped + ", 사망 " + dead + ")");
         onFinish.run();
     }
@@ -269,6 +399,9 @@ final class Match {
             p.eject();
         } finally {
             releasing = false;
+        }
+        if (p.getGameMode() == GameMode.SPECTATOR) {
+            p.setSpectatorTarget(null);
         }
         clearEffects(p);
         removeModifier(p, "camera_distance", cameraKey);
@@ -296,12 +429,16 @@ final class Match {
             return;
         }
         int now = now();
-        tickGenerators();
+        tickMoves(now);
+        tickGenerators(now);
         tickKiller(now);
         for (Survivor v : survivors.values()) {
-            tickSurvivor(v);
+            tickSurvivor(v, now);
         }
         tickGates();
+        tickSkillChecks(now);
+        tickHeartbeats(now);
+        tickMarks(now);
         if (collapseLeft >= 0) {
             collapseLeft -= DT;
             if (collapseLeft <= 0) {
@@ -323,16 +460,17 @@ final class Match {
         }
     }
 
-    private void tickGenerators() {
+    private void tickGenerators(int now) {
         for (int i = 0; i < gens.size(); i++) {
             Spot g = gens.get(i);
             if (g.done) {
                 continue;
             }
-            int n = holders("gen:" + i, null).size();
-            if (n > 0) {
+            List<Player> repairers = holders("gen:" + i, null);
+            if (!repairers.isEmpty()) {
                 g.regressing = false;
-                g.progress += rate(n) * DT;
+                g.progress += rate(repairers.size()) * DT;
+                repairers.forEach(p -> maybeSkillCheck(p, "gen:" + gens.indexOf(g), now));
                 if (g.progress >= s.repairSeconds()) {
                     completeGenerator(g);
                 }
@@ -346,39 +484,69 @@ final class Match {
         }
     }
 
+    /** 살인마가 우클릭을 유지하는 행동: 발전기 부수기, 판자 부수기. */
     private void tickKiller(int now) {
-        String key = killer == null ? null : active(holds.get(killer), now);
-        if (key != null && key.startsWith("gen:") && carried == null) {
+        String key = killer == null || carried != null ? null : active(holds.get(killer), now);
+        double needed = 0;
+        if (key != null && key.startsWith("gen:")) {
             Spot g = gens.get(Integer.parseInt(key.substring(4)));
             if (!g.done && g.progress > 0 && !g.regressing && !powered) {
-                if (!key.equals(kickKey)) {
-                    kickKey = key;
-                    kickTicks = 0;
-                }
-                if (++kickTicks >= Math.round(s.kickSeconds() * 20)) {
-                    g.progress = Math.max(0, g.progress - s.repairSeconds() * s.kickPercent() / 100);
-                    g.regressing = g.progress > 0;
-                    kickKey = null;
-                    sound(g.center(), Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, 1f, 0.8f);
-                    ctx.event("발전기 부숨");
-                }
-                return;
+                needed = s.kickSeconds();
+            }
+        } else if (key != null && key.startsWith("pallet:")) {
+            Pallet pallet = pallets.get(Integer.parseInt(key.substring(7)));
+            if (pallet.down && !pallet.broken) {
+                needed = s.palletBreakSeconds();
             }
         }
-        kickKey = null;
-        kickTicks = 0;
+        if (needed <= 0) {
+            killerHoldKey = null;
+            killerHoldTicks = 0;
+            return;
+        }
+        if (!key.equals(killerHoldKey)) {
+            killerHoldKey = key;
+            killerHoldTicks = 0;
+        }
+        Player k = killerPlayer();
+        killerHoldTicks++;
+        if (k != null) {
+            k.sendActionBar(progressBar("부수는 중", killerHoldTicks / (needed * 20), NamedTextColor.RED));
+        }
+        if (killerHoldTicks < Math.round(needed * 20)) {
+            return;
+        }
+        killerHoldKey = null;
+        killerHoldTicks = 0;
+        if (key.startsWith("gen:")) {
+            Spot g = gens.get(Integer.parseInt(key.substring(4)));
+            g.progress = Math.max(0, g.progress - s.repairSeconds() * s.kickPercent() / 100);
+            g.regressing = g.progress > 0;
+            sound(g.center(), Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, 1f, 0.8f);
+            ctx.event("발전기 부숨");
+        } else {
+            Pallet pallet = pallets.get(Integer.parseInt(key.substring(7)));
+            pallet.broken = true;
+            unchange(pallet.gap);
+            unchange(pallet.gap.clone().add(0, 1, 0));
+            remove(pallet.model);
+            pallet.model = null;
+            sound(pallet.center(), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 1f);
+            ctx.event("판자 부숨");
+        }
     }
 
-    private void tickSurvivor(Survivor v) {
+    private void tickSurvivor(Survivor v, int now) {
         Player p = Bukkit.getPlayer(v.id);
         if (p == null) {
             return;
         }
         switch (v.state) {
             case INJURED -> {
-                int n = helpers(v, p).size();
-                if (n > 0) {
-                    v.heal += rate(n) * DT;
+                List<Player> healers = helpers(v, p);
+                if (!healers.isEmpty()) {
+                    v.heal += rate(healers.size()) * DT;
+                    healers.forEach(h -> maybeSkillCheck(h, "player:" + v.id, now));
                     if (v.heal >= s.healSeconds()) {
                         v.heal = 0;
                         v.state = State.HEALTHY;
@@ -387,9 +555,10 @@ final class Match {
                 }
             }
             case DYING -> {
-                int n = helpers(v, p).size();
-                if (n > 0) {
-                    v.heal += rate(n) * DT;
+                List<Player> healers = helpers(v, p);
+                if (!healers.isEmpty()) {
+                    v.heal += rate(healers.size()) * DT;
+                    healers.forEach(h -> maybeSkillCheck(h, "player:" + v.id, now));
                     if (v.heal >= s.healSeconds()) {
                         v.heal = 0;
                         v.state = State.INJURED;
@@ -464,6 +633,7 @@ final class Match {
                 if (gate.progress >= s.gateSeconds()) {
                     gate.done = true;
                     anyOpen = true;
+                    Models.set(gate.model, "exit_switch_open");
                     sound(gate.center(), Sound.BLOCK_IRON_DOOR_OPEN, 2f, 0.6f);
                     broadcast(text("탈출구가 열렸습니다! " + (int) s.collapseSeconds()
                             + "초 안에 나가세요", NamedTextColor.GOLD));
@@ -479,13 +649,14 @@ final class Match {
         double radius = s.escapeRadius() * s.escapeRadius();
         for (Survivor v : survivors.values()) {
             Player p = Bukkit.getPlayer(v.id);
-            if (p == null || !v.state.standing()) {
+            if (p == null || !v.active()) {
                 continue;
             }
             for (Spot gate : gates) {
                 if (gate.done && p.getWorld().equals(world)
                         && p.getLocation().distanceSquared(gate.center()) <= radius) {
                     v.state = State.ESCAPED;
+                    checks.remove(v.id);
                     clearEffects(p);
                     p.setGameMode(GameMode.SPECTATOR);
                     p.showTitle(Title.title(text("탈출 성공", NamedTextColor.GREEN), Component.empty()));
@@ -497,12 +668,330 @@ final class Match {
         }
     }
 
+    // ------------------------------------------------------------------ 스킬 체크
+
+    private void maybeSkillCheck(Player p, String key, int now) {
+        UUID id = p.getUniqueId();
+        if (checks.containsKey(id) || now < nextCheck.getOrDefault(id, 0)) {
+            return;
+        }
+        if (ThreadLocalRandom.current().nextDouble() >= 1.0 / (s.skillCheckSeconds() * 20)) {
+            return;
+        }
+        int zone = ThreadLocalRandom.current().nextInt(12, CELLS - 6);
+        checks.put(id, new SkillCheck(key, now + 12, zone, 22));
+        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.7f);
+    }
+
+    private void tickSkillChecks(int now) {
+        for (Map.Entry<UUID, SkillCheck> entry : new ArrayList<>(checks.entrySet())) {
+            Player p = Bukkit.getPlayer(entry.getKey());
+            SkillCheck c = entry.getValue();
+            if (p == null || !c.key().equals(active(holds.get(entry.getKey()), now))) {
+                // 손을 뗐으면 조용히 취소한다.
+                checks.remove(entry.getKey());
+                continue;
+            }
+            if (now < c.appear()) {
+                p.sendActionBar(text("! 스킬 체크 !", NamedTextColor.YELLOW));
+                continue;
+            }
+            int pos = (now - c.appear()) * CELLS / c.duration();
+            if (pos >= CELLS) {
+                resolve(p, c, -1);
+                continue;
+            }
+            p.sendActionBar(skillBar(c, pos));
+        }
+    }
+
+    private Component skillBar(SkillCheck c, int needle) {
+        TextComponent.Builder bar = Component.text().append(text("[스페이스] ", NamedTextColor.GRAY));
+        for (int i = 0; i < CELLS; i++) {
+            NamedTextColor color = i == needle ? NamedTextColor.RED
+                    : i == c.zone() ? NamedTextColor.GOLD
+                    : i > c.zone() && i <= c.zone() + 4 ? NamedTextColor.WHITE
+                    : NamedTextColor.DARK_GRAY;
+            bar.append(text(i == needle ? "┃" : "▌", color));
+        }
+        return bar.build();
+    }
+
+    private void judge(Player p, SkillCheck c) {
+        int now = now();
+        if (now < c.appear()) {
+            return;
+        }
+        // 핑만큼 늦게 도착한 입력을 보정한다.
+        int effective = Math.max(c.appear(), now - Math.round(p.getPing() / 50f));
+        int pos = (effective - c.appear()) * CELLS / c.duration();
+        int grade = pos == c.zone() ? 2 : pos > c.zone() && pos <= c.zone() + 4 ? 1 : -1;
+        resolve(p, c, grade);
+    }
+
+    /** grade: 2 대성공, 1 성공, -1 실패. */
+    private void resolve(Player p, SkillCheck c, int grade) {
+        UUID id = p.getUniqueId();
+        int now = now();
+        checks.remove(id);
+        nextCheck.put(id, now + 60);
+        boolean gen = c.key().startsWith("gen:");
+        Spot g = gen ? gens.get(Integer.parseInt(c.key().substring(4))) : null;
+        Survivor target = gen ? null : survivors.get(UUID.fromString(c.key().substring(7)));
+        double max = gen ? s.repairSeconds() : s.healSeconds();
+        if (grade == 2) {
+            p.sendActionBar(text("대성공!", NamedTextColor.GOLD));
+            p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.4f);
+            add(g, target, max * 0.01);
+        } else if (grade == 1) {
+            p.sendActionBar(text("성공", NamedTextColor.WHITE));
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
+        } else {
+            p.sendActionBar(text("실패!", NamedTextColor.RED));
+            penaltyUntil.put(id, now + 60);
+            add(g, target, -max * 0.10);
+            if (g != null) {
+                sound(g.center(), Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.6f);
+                world.spawnParticle(Particle.LARGE_SMOKE, g.center().add(0, 0.8, 0), 12, 0.3, 0.3, 0.3, 0.02);
+                Player k = killerPlayer();
+                if (k != null) {
+                    k.playSound(g.center(), Sound.ENTITY_GENERIC_EXPLODE, 3f, 1.2f);
+                    alerts.add(new Mark(g.center(), now + 60, Color.YELLOW));
+                }
+                ctx.event("스킬 체크 실패: " + p.getName());
+            } else {
+                p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.6f, 1.5f);
+            }
+        }
+    }
+
+    private static void add(Spot g, Survivor target, double amount) {
+        if (g != null && !g.done) {
+            g.progress = Math.max(0, g.progress + amount);
+        } else if (target != null) {
+            target.heal = Math.max(0, target.heal + amount);
+        }
+    }
+
+    // ------------------------------------------------------------------ 소리와 흔적
+
+    private void tickHeartbeats(int now) {
+        Player k = killerPlayer();
+        if (k == null) {
+            return;
+        }
+        for (Survivor v : survivors.values()) {
+            Player p = Bukkit.getPlayer(v.id);
+            if (p == null || !v.state.alive() || !p.getWorld().equals(k.getWorld())) {
+                continue;
+            }
+            double d = p.getLocation().distance(k.getLocation());
+            if (d > TERROR_RADIUS || now < heartbeatAt.getOrDefault(v.id, 0)) {
+                continue;
+            }
+            int interval = d < 12 ? 10 : d < 20 ? 16 : d < 26 ? 22 : 30;
+            heartbeatAt.put(v.id, now + interval);
+            float volume = (float) (1.2 - d / TERROR_RADIUS * 0.8);
+            p.playSound(p.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, volume, 1f);
+        }
+    }
+
+    /** 달리는 생존자의 흔적과 부상자의 핏자국. 살인마에게만 보인다. */
+    private void tickMarks(int now) {
+        Player k = killerPlayer();
+        if (k == null) {
+            return;
+        }
+        if (now % 4 == 0) {
+            for (Survivor v : survivors.values()) {
+                Player p = Bukkit.getPlayer(v.id);
+                if (p == null || !v.active() || moves.containsKey(v.id)) {
+                    continue;
+                }
+                if (p.isSprinting()) {
+                    marks.addLast(new Mark(p.getLocation().add(0, 0.1, 0), now + 140, Color.fromRGB(230, 120, 30)));
+                }
+                if (now % 20 == 0 && (v.state == State.INJURED || v.state == State.DYING)) {
+                    marks.addLast(new Mark(p.getLocation().add(0, 0.1, 0), now + 100, Color.fromRGB(150, 0, 0)));
+                }
+            }
+        }
+        if (now % 5 != 0) {
+            return;
+        }
+        while (!marks.isEmpty() && marks.peekFirst().until() < now) {
+            marks.removeFirst();
+        }
+        for (Mark mark : marks) {
+            if (mark.at().getWorld().equals(k.getWorld())) {
+                k.spawnParticle(Particle.DUST, mark.at(), 2, 0.25, 0.02, 0.25, 0,
+                        new Particle.DustOptions(mark.color(), 1.1f));
+            }
+        }
+        alerts.removeIf(a -> a.until() < now);
+        for (Mark alert : alerts) {
+            for (double h = 1; h <= 5; h += 0.5) {
+                k.spawnParticle(Particle.DUST, alert.at().clone().add(0, h, 0), 1, 0.05, 0.05, 0.05, 0,
+                        new Particle.DustOptions(alert.color(), 1.6f));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 판자, 창틀, 로커
+
+    private void tickMoves(int now) {
+        for (Map.Entry<UUID, Move> entry : new ArrayList<>(moves.entrySet())) {
+            Player p = Bukkit.getPlayer(entry.getKey());
+            Move m = entry.getValue();
+            if (p == null) {
+                moves.remove(entry.getKey());
+                continue;
+            }
+            double t = Math.min(1, (now - m.start()) / (double) m.duration());
+            Location at = m.from().clone().add(m.to().clone().subtract(m.from()).toVector().multiply(t));
+            at.add(0, Math.sin(Math.PI * t) * m.arc(), 0);
+            at.setYaw(p.getLocation().getYaw());
+            at.setPitch(p.getLocation().getPitch());
+            p.teleport(at);
+            p.setFallDistance(0);
+            if (t >= 1) {
+                moves.remove(entry.getKey());
+            }
+        }
+    }
+
+    /** 스페이스: 스킬 체크, 판자 내리기, 넘기. */
+    void onJump(Player p, boolean jump) {
+        UUID id = p.getUniqueId();
+        boolean was = jumping.getOrDefault(id, false);
+        jumping.put(id, jump);
+        if (!jump || was || !involves(id) || moves.containsKey(id)) {
+            return;
+        }
+        SkillCheck c = checks.get(id);
+        if (c != null) {
+            judge(p, c);
+            return;
+        }
+        Survivor v = survivors.get(id);
+        boolean isKiller = id.equals(killer);
+        if (!isKiller && (v == null || !v.active())) {
+            return;
+        }
+        Location at = p.getLocation();
+        if (!isKiller) {
+            for (Pallet pallet : pallets) {
+                if (!pallet.down && !pallet.broken && flat(at, pallet.center()) <= 1.8 * 1.8) {
+                    dropPallet(p, pallet);
+                    return;
+                }
+            }
+            for (Pallet pallet : pallets) {
+                if (pallet.down && !pallet.broken && flat(at, pallet.center()) <= 1.6 * 1.6) {
+                    vault(p, pallet.center(), pallet.travel(), 10, 0.9);
+                    return;
+                }
+            }
+        }
+        if (isKiller && carried != null) {
+            return;
+        }
+        for (Window window : windows) {
+            if (flat(at, window.center()) <= 1.5 * 1.5 && Math.abs(at.getY() - window.sill.getY()) < 1.2) {
+                vault(p, window.center(), window.travel, isKiller ? 30 : 12, 1.4);
+                if (isKiller) {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 20, 2, false, false));
+                }
+                return;
+            }
+        }
+    }
+
+    private void vault(Player p, Location center, Vector travel, int duration, double arc) {
+        Location from = p.getLocation();
+        double side = Math.signum(from.toVector().subtract(center.toVector()).dot(travel));
+        if (side == 0) {
+            side = 1;
+        }
+        Location to = center.clone().subtract(travel.clone().multiply(side * 1.3));
+        to.setY(from.getY());
+        moves.put(p.getUniqueId(), new Move(from, to, now(), duration, arc));
+        sound(center, Sound.ITEM_ARMOR_EQUIP_LEATHER, 1f, 0.8f);
+    }
+
+    private void dropPallet(Player p, Pallet pallet) {
+        pallet.down = true;
+        change(pallet.gap, Material.BARRIER);
+        change(pallet.gap.clone().add(0, 1, 0), Material.BARRIER);
+        Models.pallet(pallet.model, pallet.spanX, true);
+        sound(pallet.center(), Sound.BLOCK_WOODEN_DOOR_CLOSE, 2f, 0.5f);
+        ctx.event("판자 내림: " + p.getName());
+        Player k = killerPlayer();
+        if (k != null && k.getWorld().equals(world) && flat(k.getLocation(), pallet.center()) <= 1.7 * 1.7) {
+            k.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 6, false, false));
+            k.showTitle(Title.title(Component.empty(), text("판자에 맞았습니다", NamedTextColor.GOLD)));
+            if (carried != null) {
+                Survivor freed = survivors.get(carried);
+                Player c = Bukkit.getPlayer(carried);
+                release();
+                freed.state = State.INJURED;
+                if (c != null) {
+                    c.setWalkSpeed(WALK);
+                }
+                broadcast(text(freed.name + " 님이 판자 덕분에 풀려났습니다", NamedTextColor.GREEN));
+            }
+            ctx.event("판자 기절: " + killerName);
+        }
+    }
+
+    private void enterLocker(Player p, Survivor v, int index) {
+        Locker locker = lockers.get(index);
+        if (locker.hidden != null) {
+            p.sendActionBar(text("이미 누가 있습니다", NamedTextColor.GRAY));
+            return;
+        }
+        locker.hidden = v.id;
+        v.locker = index;
+        checks.remove(v.id);
+        p.setGameMode(GameMode.SPECTATOR);
+        p.teleport(locker.block.clone().add(0.5, 0, 0.5));
+        p.setSpectatorTarget(locker.model);
+        sound(locker.block, Sound.BLOCK_IRON_DOOR_CLOSE, 0.8f, 1.4f);
+        p.sendActionBar(text("숨었습니다. 웅크리기로 나갑니다", NamedTextColor.GRAY));
+    }
+
+    private void leaveLocker(Survivor v, Player p) {
+        if (v.locker < 0) {
+            return;
+        }
+        Locker locker = lockers.get(v.locker);
+        locker.hidden = null;
+        v.locker = -1;
+        if (p != null) {
+            p.setSpectatorTarget(null);
+            p.setGameMode(GameMode.ADVENTURE);
+            p.teleport(locker.exit());
+            sound(locker.block, Sound.BLOCK_IRON_DOOR_OPEN, 0.8f, 1.4f);
+        }
+    }
+
+    /** 로커 안에서 웅크리면 관전이 풀리려 한다. 이를 막고 로커에서 내보낸다. */
+    boolean onStopSpectating(Player p) {
+        Survivor v = survivors.get(p.getUniqueId());
+        if (ended || v == null || v.locker < 0) {
+            return false;
+        }
+        ctx.runLater(() -> leaveLocker(v, Bukkit.getPlayer(v.id)), 1L);
+        return true;
+    }
+
     // ------------------------------------------------------------------ 행동
 
     private void completeGenerator(Spot g) {
         g.progress = s.repairSeconds();
         g.done = true;
         doneCount++;
+        Models.set(g.model, "generator_done");
         sound(g.center(), Sound.BLOCK_BEACON_ACTIVATE, 3f, 1.2f);
         ctx.event("발전기 완료 " + doneCount + "/" + required);
         if (doneCount >= required && !powered) {
@@ -522,11 +1011,12 @@ final class Match {
 
     private void hit(Player attacker, Player victim, Survivor v) {
         int now = now();
-        if (now < killerReady || carried != null || !v.state.standing()) {
+        if (now < killerReady || carried != null || !v.active() || moves.containsKey(attacker.getUniqueId())) {
             return;
         }
         int cooldown = (int) Math.round(s.hitCooldown() * 20);
         killerReady = now + cooldown;
+        checks.remove(v.id);
         attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
         victim.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 1, false, false));
         sound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 0.8f);
@@ -598,7 +1088,6 @@ final class Match {
         ctx.event("갈고리: " + v.name + " " + v.hookStage + "단계");
     }
 
-    /** 업고 있던 생존자를 내려놓는다. 상태는 부르는 쪽이 정한다. */
     private void release() {
         Player k = killerPlayer();
         Player c = carried == null ? null : Bukkit.getPlayer(carried);
@@ -622,8 +1111,16 @@ final class Match {
         if (v.id.equals(carried)) {
             release();
         }
-        v.state = State.DEAD;
         Player p = Bukkit.getPlayer(v.id);
+        if (v.locker >= 0) {
+            lockers.get(v.locker).hidden = null;
+            v.locker = -1;
+            if (p != null) {
+                p.setSpectatorTarget(null);
+            }
+        }
+        v.state = State.DEAD;
+        checks.remove(v.id);
         if (p != null) {
             clearEffects(p);
             p.setGameMode(GameMode.SPECTATOR);
@@ -657,18 +1154,51 @@ final class Match {
         }
         Player p = event.getPlayer();
         Block block = event.getClickedBlock();
-        if (block == null || !involves(p.getUniqueId())) {
+        UUID id = p.getUniqueId();
+        if (block == null || !involves(id) || moves.containsKey(id)) {
             return;
         }
-        if (p.getUniqueId().equals(killer) && carried != null) {
+        boolean isKiller = id.equals(killer);
+        if (isKiller && carried != null) {
             event.setCancelled(true);
             tryHook(p);
             return;
         }
+        int locker = lockerAt(block);
+        if (locker >= 0) {
+            event.setCancelled(true);
+            Survivor v = survivors.get(id);
+            if (isKiller) {
+                searchLocker(p, locker);
+            } else if (v != null && v.active()) {
+                enterLocker(p, v, locker);
+            }
+            return;
+        }
         String key = spotKey(block);
+        if (key == null && isKiller) {
+            key = palletKey(block);
+        }
         if (key != null) {
             event.setCancelled(true);
-            holds.put(p.getUniqueId(), new Hold(key, now()));
+            holds.put(id, new Hold(key, now()));
+        }
+    }
+
+    private void searchLocker(Player k, int index) {
+        Locker locker = lockers.get(index);
+        if (locker.hidden == null) {
+            sound(locker.block, Sound.BLOCK_IRON_DOOR_OPEN, 0.8f, 0.8f);
+            k.sendActionBar(text("비어 있습니다", NamedTextColor.GRAY));
+            return;
+        }
+        Survivor v = survivors.get(locker.hidden);
+        Player p = Bukkit.getPlayer(locker.hidden);
+        leaveLocker(v, p);
+        if (p != null) {
+            v.state = State.DYING;
+            pickUp(k, p, v);
+            broadcast(text(v.name + " 님이 로커에서 붙잡혔습니다", NamedTextColor.RED));
         }
     }
 
@@ -729,9 +1259,15 @@ final class Match {
             if (id.equals(carried)) {
                 release();
             }
+            if (v.locker >= 0) {
+                lockers.get(v.locker).hidden = null;
+                v.locker = -1;
+            }
             v.state = State.DEAD;
             broadcast(text(v.name + " 님이 나갔습니다", NamedTextColor.GRAY));
         }
+        moves.remove(id);
+        checks.remove(id);
         restore(p);
     }
 
@@ -744,7 +1280,7 @@ final class Match {
         long alive = survivors.values().stream().filter(v -> v.state.alive()).count();
         for (UUID id : snapshots.keySet()) {
             Player p = Bukkit.getPlayer(id);
-            if (p == null) {
+            if (p == null || checks.containsKey(id) || (id.equals(killer) && killerHoldKey != null)) {
                 continue;
             }
             Survivor v = survivors.get(id);
@@ -754,7 +1290,7 @@ final class Match {
             } else if (v == null || !v.state.alive()) {
                 line = gensText + collapse;
             } else {
-                line = gensText + " | " + v.state.label + stateDetail(v) + collapse;
+                line = gensText + " | " + (v.locker >= 0 ? "로커" : v.state.label) + stateDetail(v) + collapse;
             }
             p.sendActionBar(text(line, NamedTextColor.WHITE));
         }
@@ -798,18 +1334,35 @@ final class Match {
         }
     }
 
+    private static Component progressBar(String title, double ratio, NamedTextColor color) {
+        int filled = (int) Math.round(Math.min(1, ratio) * 20);
+        return Component.text()
+                .append(text(title + " ", NamedTextColor.GRAY))
+                .append(text("▌".repeat(filled), color))
+                .append(text("▌".repeat(20 - filled), NamedTextColor.DARK_GRAY))
+                .build();
+    }
+
     private TextDisplay label(Location block) {
-        Location at = block.clone().add(0.5, 1.6, 0.5);
+        Location at = block.clone().add(0.5, 1.9, 0.5);
         return ctx.track(world.spawn(at, TextDisplay.class, d -> {
             d.setBillboard(Display.Billboard.CENTER);
             d.text(Component.empty());
         }));
     }
 
-    private static void removeLabel(Spot spot) {
+    private static void removeVisuals(Spot spot) {
         if (spot.label != null) {
             spot.label.remove();
             spot.label = null;
+        }
+        remove(spot.model);
+        spot.model = null;
+    }
+
+    private static void remove(org.bukkit.entity.Entity entity) {
+        if (entity != null) {
+            entity.remove();
         }
     }
 
@@ -834,6 +1387,20 @@ final class Match {
 
     // ------------------------------------------------------------------ 도우미
 
+    private void change(Location at, Material material) {
+        Block block = at.getBlock();
+        changed.putIfAbsent(block.getLocation(), block.getBlockData());
+        block.setType(material, false);
+    }
+
+    private void unchange(Location at) {
+        Block block = at.getBlock();
+        BlockData original = changed.remove(block.getLocation());
+        if (original != null) {
+            block.setBlockData(original, false);
+        }
+    }
+
     private String spotKey(Block block) {
         for (int i = 0; i < gens.size(); i++) {
             if (sameBlock(gens.get(i).block, block)) {
@@ -853,17 +1420,75 @@ final class Match {
         return null;
     }
 
+    private String palletKey(Block block) {
+        for (int i = 0; i < pallets.size(); i++) {
+            Pallet pallet = pallets.get(i);
+            if (pallet.down && !pallet.broken && (sameBlock(pallet.gap, block)
+                    || sameBlock(pallet.gap.clone().add(0, 1, 0), block))) {
+                return "pallet:" + i;
+            }
+        }
+        return null;
+    }
+
+    private int lockerAt(Block block) {
+        for (int i = 0; i < lockers.size(); i++) {
+            Location l = lockers.get(i).block;
+            if (sameBlock(l, block) || sameBlock(l.clone().add(0, 1, 0), block)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static boolean sameBlock(Location at, Block block) {
         return at.getBlockX() == block.getX() && at.getBlockY() == block.getY()
                 && at.getBlockZ() == block.getZ() && block.getWorld().equals(at.getWorld());
     }
 
-    /** key 를 지금 우클릭으로 유지 중인 서 있는 생존자들. */
+    private static boolean solid(Location at, int dx, int dz) {
+        return at.clone().add(dx, 0, dz).getBlock().getType().isSolid();
+    }
+
+    private static double flat(Location a, Location b) {
+        double dx = a.getX() - b.getX();
+        double dz = a.getZ() - b.getZ();
+        return dx * dx + dz * dz;
+    }
+
+    private static Location average(List<Location> list) {
+        if (list.isEmpty()) {
+            return null;
+        }
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        for (Location l : list) {
+            x += l.getX();
+            y += l.getY();
+            z += l.getZ();
+        }
+        return new Location(list.getFirst().getWorld(), x / list.size() + 0.5, y / list.size(), z / list.size() + 0.5);
+    }
+
+    /** 모델의 앞면(북쪽, -Z)이 맵 가운데를 보도록 하는 회전각. 90도 단위. */
+    private float facing(Location block) {
+        if (arenaCenter == null) {
+            return 0f;
+        }
+        double dx = arenaCenter.getX() - (block.getX() + 0.5);
+        double dz = arenaCenter.getZ() - (block.getZ() + 0.5);
+        double angle = Math.atan2(-dx, -dz);
+        return (float) (Math.round(angle / (Math.PI / 2)) * (Math.PI / 2));
+    }
+
+    /** key 를 지금 우클릭으로 유지 중인, 움직일 수 있는 생존자들. 스킬 체크에 실패한 직후는 빠진다. */
     private List<Player> holders(String key, UUID except) {
         int now = now();
         List<Player> list = new ArrayList<>();
         for (Survivor v : survivors.values()) {
-            if (!v.state.standing() || v.id.equals(except) || !key.equals(active(holds.get(v.id), now))) {
+            if (!v.active() || v.id.equals(except) || penaltyUntil.getOrDefault(v.id, 0) > now
+                    || !key.equals(active(holds.get(v.id), now))) {
                 continue;
             }
             Player p = Bukkit.getPlayer(v.id);
@@ -885,7 +1510,6 @@ final class Match {
         return hold != null && now - hold.tick() <= HOLD_TICKS ? hold.key() : null;
     }
 
-    /** 여러 명이 함께하면 1명당 15%씩 느려진다. */
     private static double rate(int people) {
         return people * Math.max(0.1, 1 - 0.15 * (people - 1));
     }

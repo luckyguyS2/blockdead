@@ -15,6 +15,7 @@ final class DemoMap {
     };
     private static final int[][] HOOKS = {{-10, -10}, {10, -10}, {-10, 10}, {10, 10}, {0, -12}, {0, 12}};
     private static final int[][] SURVIVORS = {{-25, -25}, {25, -25}, {-25, 25}, {25, 25}};
+    private static final int[][] LOCKERS = {{-24, -8}, {24, 8}, {-8, 24}, {8, -24}};
 
     private DemoMap() {}
 
@@ -52,6 +53,30 @@ final class DemoMap {
             for (int h = 1; h <= 3; h++) {
                 set(world, cx + p[0], floor + h, cz + p[1], Material.OAK_LOG);
             }
+        }
+
+        // 벽 가운데의 창틀: 아래는 담장(못 넘음), 위는 뚫려 있다. 스페이스로 넘는다.
+        int[][] windows = {{-15, 0}, {15, 0}, {0, -15}, {0, 15}};
+        for (int[] w : windows) {
+            set(world, cx + w[0], floor + 1, cz + w[1], Material.STONE_BRICK_WALL);
+            set(world, cx + w[0], floor + 2, cz + w[1], Material.AIR);
+            set(world, cx + w[0], floor + 3, cz + w[1], Material.AIR);
+            arena.add(Arena.Kind.WINDOW, new Location(world, cx + w[0], floor + 1, cz + w[1]));
+        }
+
+        // 벽 끝과 기둥 사이 1칸 통로에 판자
+        int[][][] palletGaps = {
+            {{-15, 4}, {-15, 5}}, {{15, -4}, {15, -5}}, {{4, -15}, {5, -15}}, {{-4, 15}, {-5, 15}}
+        };
+        for (int[][] gap : palletGaps) {
+            wall(world, cx + gap[1][0], floor, cz + gap[1][1]);
+            arena.add(Arena.Kind.PALLET, new Location(world, cx + gap[0][0], floor + 1, cz + gap[0][1]));
+        }
+
+        for (int[] l : LOCKERS) {
+            set(world, cx + l[0], floor + 1, cz + l[1], Material.IRON_BLOCK);
+            set(world, cx + l[0], floor + 2, cz + l[1], Material.IRON_BLOCK);
+            arena.add(Arena.Kind.LOCKER, new Location(world, cx + l[0], floor + 1, cz + l[1]));
         }
 
         for (int[] g : GENERATORS) {

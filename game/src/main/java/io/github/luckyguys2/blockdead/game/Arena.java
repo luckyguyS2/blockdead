@@ -15,22 +15,28 @@ import org.bukkit.configuration.file.YamlConfiguration;
 final class Arena {
 
     enum Kind {
-        GENERATOR("gen", "발전기", true),
-        HOOK("hook", "갈고리", true),
-        GATE("gate", "탈출구 레버", true),
-        KILLER("killer", "살인마 시작", false),
-        SURVIVOR("survivor", "생존자 시작", false),
-        LOBBY("lobby", "끝난 뒤 이동", false);
+        GENERATOR("gen", "발전기", true, true),
+        HOOK("hook", "갈고리", true, true),
+        GATE("gate", "탈출구 레버", true, true),
+        PALLET("pallet", "판자 자리", true, false),
+        WINDOW("window", "창틀", true, true),
+        LOCKER("locker", "로커", true, true),
+        KILLER("killer", "살인마 시작", false, false),
+        SURVIVOR("survivor", "생존자 시작", false, false),
+        LOBBY("lobby", "끝난 뒤 이동", false, false);
 
         final String id;
         final String label;
-        /** true 면 바라보는 블록을, false 면 서 있는 자리를 등록한다. */
+        /** true 면 블록 좌표로 저장한다. */
         final boolean block;
+        /** true 면 바라보는 블록을, false 면 서 있는 자리를 등록한다. */
+        final boolean look;
 
-        Kind(String id, String label, boolean block) {
+        Kind(String id, String label, boolean block, boolean look) {
             this.id = id;
             this.label = label;
             this.block = block;
+            this.look = look;
         }
 
         static Kind of(String id) {

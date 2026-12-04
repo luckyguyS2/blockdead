@@ -33,6 +33,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
+import org.bukkit.event.player.PlayerInputEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -51,11 +53,13 @@ public final class BlockDeadGame implements GameModule, Listener {
     private final Set<UUID> queue = new LinkedHashSet<>();
     private final Map<String, String> editing = new HashMap<>();
     private Match match;
+    private ResourcePack pack;
 
     @Override
     public void enable(ModuleContext context) throws Exception {
         this.context = context;
         this.arenas = new ArenaStore(context.dataFolder());
+        this.pack = new ResourcePack(context);
         reload();
         context.listen(this);
         context.event("게임 모듈 켜짐");
@@ -66,14 +70,17 @@ public final class BlockDeadGame implements GameModule, Listener {
         if (match != null) {
             match.stop("업데이트로 경기를 중단했습니다");
         }
+        pack.close();
         context.event("게임 모듈 꺼짐");
     }
 
     @Override
     public void reload() throws IOException, InvalidConfigurationException {
         messages = loadYaml("messages.yml");
-        settings = Settings.from(loadYaml("game.yml"));
+        YamlConfiguration game = loadYaml("game.yml");
+        settings = Settings.from(game);
         arenas.load();
+        pack.load(game.getBoolean("resource-pack.enabled", true), game.getBoolean("resource-pack.required", false));
     }
 
     private YamlConfiguration loadYaml(String name) throws IOException, InvalidConfigurationException {
@@ -102,6 +109,7 @@ public final class BlockDeadGame implements GameModule, Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Match.cleanLeftovers(event.getPlayer(), context.plugin());
+        pack.send(event.getPlayer());
         String welcome = messages.getString("welcome", "");
         if (!welcome.isBlank()) {
             event.getPlayer().sendMessage(Component.text(welcome, NamedTextColor.GOLD));
@@ -145,6 +153,20 @@ public final class BlockDeadGame implements GameModule, Listener {
     }
 
     @EventHandler
+    public void onInput(PlayerInputEvent event) {
+        if (match != null) {
+            match.onJump(event.getPlayer(), event.getInput().isJump());
+        }
+    }
+
+    @EventHandler
+    public void onStopSpectating(PlayerStopSpectatingEntityEvent event) {
+        if (match != null && match.onStopSpectating(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
     public void onDismount(EntityDismountEvent event) {
         if (match != null) {
             match.onDismount(event);
@@ -167,6 +189,12 @@ public final class BlockDeadGame implements GameModule, Listener {
             case "join" -> join(sender);
             case "leave" -> leave(sender);
             case "hello" -> say(sender, messages.getString("hello", "안녕하세요"), NamedTextColor.GOLD);
+            case "pack" -> {
+                say(sender, "리소스팩: " + pack.status(), NamedTextColor.WHITE);
+                if (sender instanceof Player player) {
+                    pack.send(player);
+                }
+            }
             case "testerror", "arena", "start", "stop", "check" -> {
                 if (!sender.hasPermission(ADMIN)) {
                     say(sender, "OP 만 사용할 수 있습니다.", NamedTextColor.RED);
@@ -396,8 +424,9 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     private void arenaHelp(CommandSender sender) {
         say(sender, "/bd arena demo : 이 자리에 시험용 맵을 자동으로 짓고 등록", NamedTextColor.GRAY);
-        say(sender, "/bd arena add gen|hook|gate : 바라보는 블록을 발전기, 갈고리, 탈출구 레버로 등록",
-                NamedTextColor.GRAY);
+        say(sender, "/bd arena add gen|hook|gate|window|locker : 바라보는 블록을 발전기, 갈고리, 탈출구 레버, "
+                + "창틀 아래 블록, 로커(아래 칸)로 등록", NamedTextColor.GRAY);
+        say(sender, "/bd arena add pallet : 판자가 떨어질 1칸 통로에 서서 등록", NamedTextColor.GRAY);
         say(sender, "/bd arena add killer|survivor|lobby : 서 있는 자리를 시작 위치나 끝난 뒤 위치로 등록",
                 NamedTextColor.GRAY);
         say(sender, "/bd arena remove : 가장 가까운 등록 위치 지우기 / show : 30초간 표시 / info : 개수",
@@ -411,11 +440,12 @@ public final class BlockDeadGame implements GameModule, Listener {
         }
         Arena.Kind kind = Arena.Kind.of(args.length > 2 ? args[2] : "");
         if (kind == null) {
-            say(sender, "종류: gen, hook, gate, killer, survivor, lobby", NamedTextColor.RED);
+            say(sender, "종류: gen, hook, gate, pallet, window, locker, killer, survivor, lobby",
+                    NamedTextColor.RED);
             return;
         }
         Location at;
-        if (kind.block) {
+        if (kind.look) {
             Block block = player.getTargetBlockExact(6);
             if (block == null) {
                 say(sender, "6칸 안의 블록을 바라보고 입력하세요.", NamedTextColor.RED);
@@ -462,7 +492,8 @@ public final class BlockDeadGame implements GameModule, Listener {
         for (Arena.Kind kind : Arena.Kind.values()) {
             List<Location> list = arena.locations(kind);
             for (int i = 0; i < list.size(); i++) {
-                Location at = kind.block ? list.get(i).clone().add(0.5, 1.6, 0.5) : list.get(i).clone().add(0, 2.2, 0);
+                Location at = kind.block ? list.get(i).clone().add(0.5, kind.look ? 1.6 : 0.6, 0.5)
+                        : list.get(i).clone().add(0, 2.2, 0);
                 String name = kind.label + " " + (i + 1);
                 TextDisplay display = context.track(arena.world().spawn(at, TextDisplay.class, d -> {
                     d.setBillboard(Display.Billboard.CENTER);
@@ -511,7 +542,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         boolean admin = sender.hasPermission(ADMIN);
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            options.addAll(List.of("join", "leave", "hello"));
+            options.addAll(List.of("join", "leave", "hello", "pack"));
             if (admin) {
                 options.addAll(List.of("arena", "start", "stop", "check", "testerror"));
             }

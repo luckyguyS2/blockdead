@@ -6,6 +6,7 @@ generator:
   regression-per-second: 0.25 # 부순 뒤 초당 줄어드는 양(초 단위 진행도)
   extra-spawned: 3            # 생성 수 = 생존자 수 + 이 값
   extra-required: 1           # 수리 목표 = 생존자 수 + 이 값
+  skill-check-every: 7        # 수리, 치료 중 스킬 체크가 평균 몇 초마다 뜨는지
 
 survivor:
   heal-seconds: 16    # 치료, 빈사에서 일으키기
@@ -25,3 +26,8 @@ exit:
 killer:
   speed: 1.15        # 생존자 대비 이동 속도
   hit-cooldown: 2.7  # 공격이 맞은 뒤 다시 때릴 수 있을 때까지(초), 그동안 느려짐
+  pallet-break-seconds: 2.6  # 내려간 판자에 우클릭을 유지해 부수는 시간
+
+resource-pack:
+  enabled: true    # 접속할 때 리소스팩(발전기, 갈고리 모양 등)을 보냄
+  required: false  # true 면 리소스팩을 거절한 사람은 접속할 수 없음

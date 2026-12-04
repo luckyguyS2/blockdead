@@ -20,7 +20,9 @@ record Settings(
         double collapseSeconds,
         double escapeRadius,
         double killerSpeed,
-        double hitCooldown) {
+        double hitCooldown,
+        double palletBreakSeconds,
+        double skillCheckSeconds) {
 
     static Settings from(ConfigurationSection c) {
         return new Settings(
@@ -40,7 +42,9 @@ record Settings(
                 positive(c.getDouble("exit.collapse-seconds", 120)),
                 positive(c.getDouble("exit.escape-radius", 4)),
                 positive(c.getDouble("killer.speed", 1.15)),
-                positive(c.getDouble("killer.hit-cooldown", 2.7)));
+                positive(c.getDouble("killer.hit-cooldown", 2.7)),
+                positive(c.getDouble("killer.pallet-break-seconds", 2.6)),
+                positive(c.getDouble("generator.skill-check-every", 7)));
     }
 
     private static double positive(double value) {
