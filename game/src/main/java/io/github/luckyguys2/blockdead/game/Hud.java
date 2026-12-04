@@ -16,10 +16,10 @@ final class Hud {
 
     private static final Key HUD = Key.key("blockdead", "hud");
     private static final Key BAR = Key.key("blockdead", "bar");
-    private static final int ICON_ADVANCE = 19;
+    private static final int ICON_ADVANCE = 25;
     private static final int ICON_X = -214;
-    private static final int STAGE_X = ICON_X + 20;
-    private static final int NAME_X = ICON_X + 42;
+    private static final int STAGE_X = ICON_X + 26;
+    private static final int NAME_X = ICON_X + 54;
 
     enum Icon {
         HEALTHY, INJURED, DYING, CARRIED, HOOKED, DEAD, ESCAPED, LOCKER, STAGE_0, STAGE_1, STAGE_2, GENERATOR, FRAME
@@ -34,7 +34,7 @@ final class Hud {
         TextComponent.Builder b = Component.text();
         draw(b, ICON_X, glyph(4, Icon.GENERATOR), ICON_ADVANCE);
         String count = powered ? "EXIT" : String.valueOf(gensLeft);
-        drawText(b, ICON_X + 22, count, 4, powered ? NamedTextColor.GOLD : NamedTextColor.WHITE);
+        drawText(b, ICON_X + 28, count, 4, powered ? NamedTextColor.GOLD : NamedTextColor.WHITE);
         for (int i = 0; i < rows.size() && i < 4; i++) {
             Row row = rows.get(i);
             draw(b, ICON_X, glyph(i, row.icon()), ICON_ADVANCE);

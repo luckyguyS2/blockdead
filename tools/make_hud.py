@@ -17,9 +17,9 @@ BD = ROOT / "blockdead"
 
 # 화면 위에서부터의 높이 (GUI 픽셀). 보스바 글자는 y=3 쯤에 그려진다.
 TEXT_TOP = 3
-GEN_ROW_TOP = 74
-SURVIVOR_ROW_TOP = [100, 126, 152, 178]
-ICON_HEIGHT = 18
+GEN_ROW_TOP = 70
+SURVIVOR_ROW_TOP = [102, 132, 162, 192]
+ICON_HEIGHT = 24
 IMG = 36
 
 ICONS = ["healthy", "injured", "dying", "carried", "hooked", "dead", "escaped", "locker",
@@ -162,6 +162,14 @@ if __name__ == "__main__":
         write(BD / "font" / f"hud_text{r}.json", {"providers": [
             {"type": "bitmap", "file": "minecraft:font/ascii.png", "ascent": ascent_for(top + 5), "height": 8,
              "chars": ASCII_ROWS}]})
+    # 원작에 없는 하트, 배고픔, 경험치 막대를 숨긴다 (리소스팩이 켜져 있을 때만).
+    hidden = ["heart/container", "heart/container_blinking", "heart/full", "heart/full_blinking", "heart/half",
+              "heart/half_blinking", "heart/hardcore_full", "heart/hardcore_half", "heart/hardcore_full_blinking",
+              "heart/hardcore_half_blinking", "heart/absorbing_full", "heart/absorbing_half",
+              "food_empty", "food_full", "food_half", "food_empty_hunger", "food_full_hunger", "food_half_hunger",
+              "experience_bar_background", "experience_bar_progress", "armor_empty", "armor_full", "armor_half"]
+    for name in hidden:
+        save(Image.new("RGBA", (9, 9), (0, 0, 0, 0)), ROOT / "minecraft" / "textures" / "gui" / "sprites" / "hud" / f"{name}.png")
     write(BD / "font" / "hud.json", {"providers": providers})
     bar = []
     for kind, char in BAR.items():

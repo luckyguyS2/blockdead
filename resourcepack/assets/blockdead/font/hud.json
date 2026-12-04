@@ -28,8 +28,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/healthy.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -37,8 +37,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/injured.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -46,8 +46,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dying.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -55,8 +55,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/carried.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -64,8 +64,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/hooked.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -73,8 +73,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dead.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -82,8 +82,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/escaped.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -91,8 +91,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/locker.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -100,8 +100,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_0.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -109,8 +109,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_1.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -118,8 +118,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_2.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -127,8 +127,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/generator.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -136,8 +136,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/frame.png",
-   "ascent": -90,
-   "height": 18,
+   "ascent": -92,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -145,8 +145,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/healthy.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -154,8 +154,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/injured.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -163,8 +163,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dying.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -172,8 +172,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/carried.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -181,8 +181,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/hooked.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -190,8 +190,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dead.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -199,8 +199,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/escaped.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -208,8 +208,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/locker.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -217,8 +217,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_0.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -226,8 +226,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_1.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -235,8 +235,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_2.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -244,8 +244,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/generator.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -253,8 +253,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/frame.png",
-   "ascent": -116,
-   "height": 18,
+   "ascent": -122,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -262,8 +262,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/healthy.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -271,8 +271,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/injured.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -280,8 +280,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dying.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -289,8 +289,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/carried.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -298,8 +298,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/hooked.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -307,8 +307,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dead.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -316,8 +316,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/escaped.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -325,8 +325,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/locker.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -334,8 +334,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_0.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -343,8 +343,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_1.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -352,8 +352,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_2.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -361,8 +361,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/generator.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -370,8 +370,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/frame.png",
-   "ascent": -142,
-   "height": 18,
+   "ascent": -152,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -379,8 +379,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/healthy.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -388,8 +388,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/injured.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -397,8 +397,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dying.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -406,8 +406,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/carried.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -415,8 +415,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/hooked.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -424,8 +424,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dead.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -433,8 +433,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/escaped.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -442,8 +442,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/locker.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -451,8 +451,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_0.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -460,8 +460,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_1.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -469,8 +469,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_2.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -478,8 +478,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/generator.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -487,8 +487,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/frame.png",
-   "ascent": -168,
-   "height": 18,
+   "ascent": -182,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -496,8 +496,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/healthy.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -505,8 +505,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/injured.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -514,8 +514,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dying.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -523,8 +523,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/carried.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -532,8 +532,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/hooked.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -541,8 +541,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/dead.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -550,8 +550,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/escaped.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -559,8 +559,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/locker.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -568,8 +568,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_0.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -577,8 +577,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_1.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -586,8 +586,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/stage_2.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -595,8 +595,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/generator.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
@@ -604,8 +604,8 @@
   {
    "type": "bitmap",
    "file": "blockdead:font/hud/frame.png",
-   "ascent": -64,
-   "height": 18,
+   "ascent": -60,
+   "height": 24,
    "chars": [
     ""
    ]
