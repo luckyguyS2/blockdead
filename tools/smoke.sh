@@ -38,7 +38,7 @@ run() {  # $1: 이름, 나머지: 콘솔 명령
   done
   if ! grep -q "Done (" "run-$name.log"; then echo "서버가 켜지지 않음 ($name)"; FAIL=1; fi
   sleep 2
-  python3 "$TOOLS/rcon.py" "$@" "stop" 2>&1 | tee -a "run-$name.log" || echo "rcon 실패"
+  python3 "$TOOLS/rcon.py" "$@" 2>&1 | tee -a "run-$name.log"; sleep 4; python3 "$TOOLS/rcon.py" "stop" 2>&1 | tee -a "run-$name.log" || echo "rcon 실패"
   for i in $(seq 1 120); do
     kill -0 $pid 2>/dev/null || break
     sleep 1
@@ -47,7 +47,7 @@ run() {  # $1: 이름, 나머지: 콘솔 명령
 }
 
 run first "bd arena build rustyard confirm 20261204"
-run second "bd arena build rustyard confirm 20261204" "bd lobby build"
+run second "bd arena build rustyard confirm 20261204" "bd lobby build" "bd testbot"
 
 for f in run-first.log run-second.log; do
   echo "===== $f (BlockDead, 오류) ====="

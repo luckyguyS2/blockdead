@@ -42,13 +42,15 @@ def rev():
 
 
 def run():
-    n = secs(1.0)
+    """돌진 중 반복음. 1.4초짜리를 1.25초마다 다시 틀어 앞뒤 0.15초가 겹치며 이어진다."""
+    n = secs(1.4)
     rpm = 10500 + 250 * np.sin(2 * np.pi * 2 * tt(n))
     out = engine(rpm, n, rough=0.25)
-    # 끝과 처음을 이어 붙이기 좋게 짧게 겹친다
-    m = secs(0.05)
-    out[:m] = out[:m] * np.linspace(0, 1, m) + out[-m:] * np.linspace(1, 0, m)
-    return normalize(out[:-m], 0.9)
+    m = secs(0.15)
+    edge = np.sin(np.linspace(0, np.pi / 2, m)) ** 2
+    out[:m] *= edge
+    out[-m:] *= edge[::-1]
+    return normalize(out, 0.9)
 
 
 def hit():

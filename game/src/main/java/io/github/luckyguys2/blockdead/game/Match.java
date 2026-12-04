@@ -1810,7 +1810,8 @@ final class Match {
     // ------------------------------------------------------------------ 전기톱 (살인마 능력)
 
     private static final int SAW_REV = 40;       // 시동 2초
-    private static final int SAW_MAX = 100;      // 돌진 최대 5초
+    private static final int SAW_MAX = 60;       // 돌진 최대 3초
+    private static final int SAW_RUN_EVERY = 25; // 돌진 소리(1.4초)를 다시 트는 간격: 앞뒤가 겹쳐 이어진다
     private static final double SAW_SPEED = 0.62; // 틱당 칸 (생존자 달리기의 약 2.3배)
     private static final double SAW_TURN = Math.toRadians(3.5);
 
@@ -1931,7 +1932,7 @@ final class Match {
         Vector v = sawDir.clone().multiply(SAW_SPEED);
         v.setY(Math.min(0, k.getVelocity().getY()));
         k.setVelocity(v);
-        if (sawTicks % 20 == 0) {
+        if (sawTicks % SAW_RUN_EVERY == 0) {
             customOn(k, "power.saw_run", 2.5f, 1f);
         }
         Location front = k.getLocation().add(sawDir.clone().multiply(0.8)).add(0, 1, 0);
@@ -2026,7 +2027,22 @@ final class Match {
         if (difficultyBefore == Difficulty.PEACEFUL) {
             world.setDifficulty(Difficulty.EASY); // 평화로움에서는 몹이 바로 사라진다
         }
-        bot = ctx.track(world.spawn(at, org.bukkit.entity.Husk.class, h -> {
+        bot = ctx.track(spawnBot(world, at, s.killerScale()));
+        org.bukkit.entity.Husk spawned = bot;
+        ctx.runLater(() -> {
+            if (!ended && (spawned == null || !spawned.isValid())) {
+                broadcast(text("연습 살인마를 만들지 못했습니다 (월드 난이도: " + world.getDifficulty() + "). /bd errors 를 확인해 주세요.",
+                        NamedTextColor.RED));
+                ctx.event("봇 사라짐: 난이도 " + world.getDifficulty());
+            }
+        }, 40);
+        broadcast(text("연습 살인마가 나타났습니다. 판자로 기절시키고, 쓰러지면 4초 뒤 다시 일어납니다.",
+                NamedTextColor.GRAY));
+    }
+
+    /** 연습 살인마 몸. 가면과 작업복, 식칼과 전기톱. */
+    static org.bukkit.entity.Husk spawnBot(World world, Location at, double scale) {
+        return world.spawn(at, org.bukkit.entity.Husk.class, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, h -> {
             h.setAdult();
             h.setSilent(true);
             h.setPersistent(false);
@@ -2048,13 +2064,11 @@ final class Match {
                     // 몸통 슬롯 등은 건너뛴다
                 }
             }
-            setBase(h, org.bukkit.attribute.Attribute.SCALE, s.killerScale());
+            setBase(h, org.bukkit.attribute.Attribute.SCALE, scale);
             setBase(h, org.bukkit.attribute.Attribute.MOVEMENT_SPEED, 0.29);
             setBase(h, org.bukkit.attribute.Attribute.FOLLOW_RANGE, 26);
             setBase(h, org.bukkit.attribute.Attribute.ATTACK_DAMAGE, 0.5);
-        }));
-        broadcast(text("연습 살인마가 나타났습니다. 판자로 기절시키고, 쓰러지면 4초 뒤 다시 일어납니다.",
-                NamedTextColor.GRAY));
+        });
     }
 
     private static void setBase(org.bukkit.entity.LivingEntity e, org.bukkit.attribute.Attribute attribute, double value) {

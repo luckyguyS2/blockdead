@@ -312,8 +312,12 @@ public final class BlockDeadGame implements GameModule, Listener {
     /** 맵 월드에는 저절로 몹이 생기지 않게 (연습 살인마 봇을 위해 난이도를 올릴 때). */
     @EventHandler
     public void onSpawn(org.bukkit.event.entity.CreatureSpawnEvent event) {
-        if (event.getLocation().getWorld().getName().equals(MapWorld.WORLD)
-                && event.getSpawnReason() != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM) {
+        org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason = event.getSpawnReason();
+        boolean natural = reason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
+                || reason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN
+                || reason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.REINFORCEMENTS
+                || reason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.PATROL;
+        if (natural && event.getLocation().getWorld().getName().equals(MapWorld.WORLD)) {
             event.setCancelled(true);
         }
     }
@@ -347,6 +351,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                     pack.send(player);
                 }
             }
+            case "testbot" -> testBot(sender);
             case "testerror", "arena", "start", "stop", "check" -> {
                 if (!sender.hasPermission(ADMIN)) {
                     say(sender, "OP 만 사용할 수 있습니다.", NamedTextColor.RED);
@@ -560,6 +565,33 @@ public final class BlockDeadGame implements GameModule, Listener {
             throw error;
         }
         return null;
+    }
+
+    /** 시험 서버용: 맵 월드에 봇을 만들어 2초 뒤에도 살아 있는지 알려 준다. */
+    private void testBot(CommandSender sender) {
+        if (!sender.hasPermission(ADMIN)) {
+            return;
+        }
+        org.bukkit.World world = Bukkit.getWorld(MapWorld.WORLD);
+        Arena arena = arenas.get("rustyard");
+        if (world == null || arena == null || arena.location(Arena.Kind.KILLER) == null) {
+            say(sender, "봇 시험: 맵이 없습니다", NamedTextColor.RED);
+            return;
+        }
+        org.bukkit.Difficulty before = world.getDifficulty();
+        if (before == org.bukkit.Difficulty.PEACEFUL) {
+            world.setDifficulty(org.bukkit.Difficulty.EASY);
+        }
+        org.bukkit.entity.Husk husk = Match.spawnBot(world, arena.location(Arena.Kind.KILLER), settings.killerScale());
+        say(sender, "봇 시험: 만듦 valid=" + husk.isValid() + " 난이도 " + before + " -> " + world.getDifficulty(),
+                NamedTextColor.WHITE);
+        context.runLater(() -> {
+            String line = "봇 시험 결과: 2초 뒤 valid=" + husk.isValid() + " dead=" + husk.isDead()
+                    + " 난이도=" + world.getDifficulty();
+            context.plugin().getLogger().info(line);
+            husk.remove();
+            world.setDifficulty(before);
+        }, 40);
     }
 
     /** /bd music 곡: 혼자서도 곡을 들어 볼 수 있게. */
