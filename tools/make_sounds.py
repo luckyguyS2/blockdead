@@ -44,7 +44,7 @@ def place(out, sound, at):
 
 
 def normalize(x, peak=0.9):
-    return x / (np.abs(x).max() + 1e-9) * peak
+    return x / (np.abs(x).max() + 1e-9) * peak if np.abs(x).max() > 0 else x
 
 
 def engine_run():
@@ -155,6 +155,7 @@ if __name__ == "__main__":
         "skill.great": ("skill/great", skill_great, 8),
         "skill.good": ("skill/good", skill_good, 8),
         "skill.fail": ("skill/fail", skill_fail, 40),
+        "silent": ("silent", lambda: np.zeros(int(0.05 * RATE)), 1),
     }
     table = {}
     for event, (file, make, distance) in sounds.items():

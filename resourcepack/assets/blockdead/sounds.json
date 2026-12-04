@@ -54,5 +54,13 @@
     "attenuation_distance": 40
    }
   ]
+ },
+ "silent": {
+  "sounds": [
+   {
+    "name": "blockdead:silent",
+    "attenuation_distance": 1
+   }
+  ]
  }
 }

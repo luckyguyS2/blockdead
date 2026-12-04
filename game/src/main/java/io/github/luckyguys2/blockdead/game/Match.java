@@ -123,6 +123,8 @@ final class Match {
         TextDisplay label;
         ItemDisplay model;
         String frame = "";
+        /** 모델 가운데 (발전기는 2칸 길이라 블록 가운데와 다르다). 누르고 있기 판정에 쓴다. */
+        Location target;
 
         Spot(Location block) {
             this.block = block;
@@ -130,6 +132,10 @@ final class Match {
 
         Location center() {
             return block.clone().add(0.5, 0.5, 0.5);
+        }
+
+        Location target() {
+            return target != null ? target : center();
         }
     }
 
@@ -216,6 +222,7 @@ final class Match {
     private final Map<UUID, Integer> penaltyUntil = new HashMap<>();
     private final Map<UUID, Integer> heartbeatAt = new HashMap<>();
     private final Map<UUID, Boolean> jumping = new HashMap<>();
+    private final Map<UUID, Boolean> using = new HashMap<>();
     private final Map<UUID, Move> moves = new HashMap<>();
     private final Deque<Mark> marks = new ArrayDeque<>();
     private final List<Mark> alerts = new ArrayList<>();
@@ -293,6 +300,7 @@ final class Match {
         for (Survivor v : survivors.values()) {
             Player p = Bukkit.getPlayer(v.id);
             prepare(p, survivorSpawns.get(i++ % survivorSpawns.size()), !s.survivorThirdPerson());
+            p.getInventory().setItem(0, Models.tool("survivor_hands", "손"));
             p.showTitle(Title.title(text("생존자", NamedTextColor.GREEN),
                     text("발전기 " + required + "개를 고치고 탈출하세요", NamedTextColor.GRAY)));
         }
@@ -300,6 +308,7 @@ final class Match {
         if (k != null) {
             prepare(k, killerSpawns.get(ThreadLocalRandom.current().nextInt(killerSpawns.size())), true);
             k.setWalkSpeed(killerWalk());
+            k.getInventory().setItem(0, Models.tool("killer_weapon", "식칼"));
             k.showTitle(Title.title(text("살인마", NamedTextColor.RED),
                     text("생존자를 쓰러뜨려 갈고리에 거세요", NamedTextColor.GRAY)));
         }
@@ -318,6 +327,7 @@ final class Match {
             }
             g.label = label(g.block);
             g.model = Models.spawn(ctx, g.center(), "generator", yaw, 1f);
+            g.target = g.center().add(Math.cos(yaw) * 0.5, 0.3, -Math.sin(yaw) * 0.5);
             g.frame = "generator";
         }
         for (Spot g : gates) {
@@ -346,6 +356,7 @@ final class Match {
         p.leaveVehicle();
         p.eject();
         p.getInventory().clear();
+        p.getInventory().setHeldItemSlot(0);
         p.setGameMode(GameMode.ADVENTURE);
         p.setFoodLevel(20);
         p.setSaturation(20);
@@ -453,6 +464,7 @@ final class Match {
         }
         int now = now();
         tickMoves(now);
+        tickUse(now);
         tickGenerators(now);
         tickKiller(now);
         for (Survivor v : survivors.values()) {
@@ -481,6 +493,119 @@ final class Match {
             long escaped = survivors.values().stream().filter(v -> v.state == State.ESCAPED).count();
             stop(escaped * 2 >= survivors.size() ? "생존자 승리" : "살인마 승리");
         }
+    }
+
+    /**
+     * 우클릭을 누르고 있으면(손 아이템 사용 중) 가까이에서 바라보는 대상을 '유지 중'으로 기록한다.
+     * 블록을 정확히 조준하지 않아도 되므로 판정이 넉넉하다.
+     */
+    private void tickUse(int now) {
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            boolean raised = p != null && p.isHandRaised();
+            boolean was = using.getOrDefault(id, false);
+            using.put(id, raised);
+            if (!raised || moves.containsKey(id)) {
+                continue;
+            }
+            if (id.equals(killer)) {
+                if (carried != null) {
+                    if (!was) {
+                        tryHook(p);
+                    }
+                    continue;
+                }
+                String key = killerTarget(p);
+                if (key != null) {
+                    holds.put(id, new Hold(key, now));
+                }
+                continue;
+            }
+            Survivor v = survivors.get(id);
+            if (v != null && v.active()) {
+                String key = survivorTarget(p, v);
+                if (key != null) {
+                    holds.put(id, new Hold(key, now));
+                }
+            }
+        }
+    }
+
+    private String survivorTarget(Player p, Survivor self) {
+        Location eye = p.getEyeLocation();
+        String best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < gens.size(); i++) {
+            Spot g = gens.get(i);
+            double score = g.done ? Double.NEGATIVE_INFINITY : aim(eye, g.target(), 2.9);
+            if (score > bestScore) {
+                bestScore = score;
+                best = "gen:" + i;
+            }
+        }
+        for (int i = 0; powered && i < gates.size(); i++) {
+            Spot g = gates.get(i);
+            double score = g.done ? Double.NEGATIVE_INFINITY : aim(eye, g.center(), 2.6);
+            if (score > bestScore) {
+                bestScore = score;
+                best = "gate:" + i;
+            }
+        }
+        for (Survivor other : survivors.values()) {
+            if (other == self || !(other.state == State.INJURED || other.state == State.DYING
+                    || other.state == State.HOOKED) || other.locker >= 0) {
+                continue;
+            }
+            Player o = Bukkit.getPlayer(other.id);
+            if (o == null) {
+                continue;
+            }
+            double height = other.state == State.DYING ? 0.3 : 1.0;
+            double score = aim(eye, o.getLocation().add(0, height, 0), 2.7) + 0.2;
+            if (score > bestScore) {
+                bestScore = score;
+                best = "player:" + other.id;
+            }
+        }
+        return bestScore == Double.NEGATIVE_INFINITY ? null : best;
+    }
+
+    private String killerTarget(Player k) {
+        Location eye = k.getEyeLocation();
+        String best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < gens.size(); i++) {
+            Spot g = gens.get(i);
+            double score = g.done || g.progress <= 0 ? Double.NEGATIVE_INFINITY : aim(eye, g.target(), 2.9);
+            if (score > bestScore) {
+                bestScore = score;
+                best = "gen:" + i;
+            }
+        }
+        for (int i = 0; i < pallets.size(); i++) {
+            Pallet pallet = pallets.get(i);
+            double score = !pallet.down || pallet.broken ? Double.NEGATIVE_INFINITY
+                    : aim(eye, pallet.center().add(0, 0.5, 0), 2.6);
+            if (score > bestScore) {
+                bestScore = score;
+                best = "pallet:" + i;
+            }
+        }
+        return bestScore == Double.NEGATIVE_INFINITY ? null : best;
+    }
+
+    /** 가까우면서 그쪽을 보고 있을수록 큰 값. 범위 밖이거나 등지고 있으면 -무한대. */
+    private static double aim(Location eye, Location target, double reach) {
+        if (!eye.getWorld().equals(target.getWorld())) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        Vector to = target.toVector().subtract(eye.toVector());
+        double distance = to.length();
+        if (distance > reach) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        double dot = distance < 0.5 ? 1 : eye.getDirection().dot(to.multiply(1 / distance));
+        return dot < 0.4 ? Double.NEGATIVE_INFINITY : dot * 2 - distance * 0.3;
     }
 
     private void tickGenerators(int now) {
@@ -1235,7 +1360,8 @@ final class Match {
             key = palletKey(block);
         }
         if (key != null) {
-            event.setCancelled(true);
+            // 블록 자체의 동작(화로 열기 등)만 막고, 손 아이템 사용(누르고 있기)은 그대로 둔다.
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             holds.put(id, new Hold(key, now()));
         }
     }
@@ -1272,6 +1398,8 @@ final class Match {
         } else {
             holds.put(p.getUniqueId(), new Hold("player:" + v.id, now()));
         }
+        // 손 아이템 사용이 이어지도록 상호작용만 막지 않고 둔다.
+        event.setCancelled(false);
     }
 
     void onSneak(Player p) {

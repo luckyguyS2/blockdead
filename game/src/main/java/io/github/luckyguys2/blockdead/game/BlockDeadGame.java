@@ -34,7 +34,11 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInputEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -149,6 +153,35 @@ public final class BlockDeadGame implements GameModule, Listener {
     public void onSneak(PlayerToggleSneakEvent event) {
         if (match != null && event.isSneaking()) {
             match.onSneak(event.getPlayer());
+        }
+    }
+
+    // 경기 중에는 손 아이템을 바꾸거나 버릴 수 없다.
+    @EventHandler
+    public void onHeld(PlayerItemHeldEvent event) {
+        if (match != null && match.involves(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onDrop(PlayerDropItemEvent event) {
+        if (match != null && match.involves(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        if (match != null && match.involves(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (match != null && match.involves(event.getWhoClicked().getUniqueId())) {
+            event.setCancelled(true);
         }
     }
 

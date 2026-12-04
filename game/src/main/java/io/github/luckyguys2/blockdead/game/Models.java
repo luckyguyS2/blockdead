@@ -1,6 +1,11 @@
 package io.github.luckyguys2.blockdead.game;
 
 import io.github.luckyguys2.blockdead.api.ModuleContext;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.Consumable;
+import io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -15,6 +20,24 @@ import org.joml.Vector3f;
 final class Models {
 
     private Models() {}
+
+    /**
+     * 경기 중 손에 쥐는 아이템. 먹는 것처럼 '사용'할 수 있게 해 두어(끝나지 않음, 소리·입자 없음)
+     * 우클릭을 누르고 있는 동안 서버는 isHandRaised 로, 리소스팩은 use_cycle 로 알 수 있다.
+     */
+    static ItemStack tool(String name, String label) {
+        ItemStack stack = new ItemStack(Material.PAPER);
+        stack.setData(DataComponentTypes.ITEM_MODEL, Key.key("blockdead", name));
+        stack.setData(DataComponentTypes.ITEM_NAME, Component.text(label));
+        stack.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+        stack.setData(DataComponentTypes.CONSUMABLE, Consumable.consumable()
+                .consumeSeconds(100000f)
+                .animation(ItemUseAnimation.NONE)
+                .sound(Key.key("blockdead", "silent"))
+                .hasConsumeParticles(false)
+                .build());
+        return stack;
+    }
 
     static ItemStack item(String name) {
         ItemStack stack = new ItemStack(Material.PAPER);
