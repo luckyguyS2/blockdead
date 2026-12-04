@@ -593,6 +593,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             context.report("맵 미리보기 그림", error);
         }
         long seconds = (System.currentTimeMillis() - started) / 1000;
+        context.plugin().getLogger().info("맵 생성 완료: " + design + " " + seconds + "초, " + String.join(", ", map.notes));
         context.event("맵 생성: " + design + " (씨앗 " + seed + ", " + seconds + "초) " + String.join(", ", map.notes));
         say(sender, "다 지었습니다 (" + seconds + "초). " + String.join(", ", map.notes), NamedTextColor.GREEN);
         info(sender, arena);

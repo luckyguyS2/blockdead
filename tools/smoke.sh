@@ -3,6 +3,7 @@
 # 사용: tools/smoke.sh <dist 폴더> <작업 폴더>
 set -u
 DIST=$(realpath "$1")
+TOOLS=$(realpath "$(dirname "$0")")
 WORK=$2
 UA="blockdead-ci (https://github.com/luckyguyS2/blockdead)"
 mkdir -p "$WORK" && cd "$WORK"
@@ -18,6 +19,9 @@ online-mode=false
 spawn-protection=0
 view-distance=4
 simulation-distance=4
+enable-rcon=true
+rcon.password=smoke
+rcon.port=25575
 PROPS
 mkdir -p plugins/BlockDead/modules
 cp "$DIST/blockdead-loader.jar" plugins/
@@ -26,31 +30,20 @@ cp "$DIST/blockdead-game.jar" plugins/BlockDead/modules/current.jar
 FAIL=0
 run() {  # $1: 이름, 나머지: 콘솔 명령
   local name=$1; shift
-  rm -f in; mkfifo in
-  (tail -f in | java -Xmx2G -jar paper.jar --nogui > "run-$name.log" 2>&1) &
-  exec 3>in
+  java -Xmx2G -jar paper.jar --nogui > "run-$name.log" 2>&1 < /dev/null &
+  local pid=$!
   for i in $(seq 1 600); do
     grep -q "Done (" "run-$name.log" && break
     sleep 1
   done
   if ! grep -q "Done (" "run-$name.log"; then echo "서버가 켜지지 않음 ($name)"; FAIL=1; fi
-  for cmd in "$@"; do
-    echo "> $cmd"
-    echo "$cmd" >&3
-    for i in $(seq 1 180); do
-      grep -q "다 지었습니다\|BD 오류 #[2-9]\|맵 생성기 오류" "run-$name.log" && break
-      sleep 1
-    done
-  done
-  sleep 3
-  echo "stop" >&3
+  sleep 2
+  python3 "$TOOLS/rcon.py" "$@" "stop" 2>&1 | tee -a "run-$name.log" || echo "rcon 실패"
   for i in $(seq 1 120); do
-    pgrep -f paper.jar > /dev/null || break
+    kill -0 $pid 2>/dev/null || break
     sleep 1
   done
-  exec 3>&-
-  pkill -f "tail -f in" || true
-  pkill -f paper.jar || true
+  kill $pid 2>/dev/null || true
 }
 
 run first "bd arena build rustyard confirm 20261204"
