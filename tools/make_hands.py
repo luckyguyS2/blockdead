@@ -74,7 +74,8 @@ def arm(x, dy, dz, sleeve="sleeve", hand="skin", width=4):
     return [
         el([x - 0.4, y0 - 0.4, z0], [x + width + 0.4, y0 + width + 0.4, z0 + 4.5], hand, rot),           # 손
         el([x - 0.6, y0 - 0.6, z0 + 4.5], [x + width + 0.6, y0 + width + 0.6, z0 + 6], "cuff", rot),     # 소매 끝
-        el([x - 0.5, y0 - 0.5, z0 + 6], [x + width + 0.5, y0 + width + 0.5, min(32, z0 + 24)], sleeve, rot),
+        # 소매가 길면 움직일 때 카메라 뒤로 넘어가 화면이 검게 깜빡인다. 화면 밖까지만 닿게 짧게.
+        el([x - 0.5, y0 - 0.5, z0 + 6], [x + width + 0.5, y0 + width + 0.5, z0 + 13], sleeve, rot),
     ]
 
 
@@ -104,7 +105,8 @@ SURVIVOR_TEX = ["sleeve", "cuff", "skin"]
 def survivor():
     """작업 동작: 한 바퀴(PERIOD 틱)를 FRAMES 장으로 나눠 매 틱 바뀐다.
     두 손이 반대 박자로 앞뒤·위아래로 원을 그리듯 움직인다 (사인 곡선)."""
-    model("hands_idle", arm(3, -7, 6) + arm(-9, -7, 6), SURVIVOR_TEX)
+    # 대상을 보고 있지만 누르지 않을 때: 손이 화면 아래에 살짝 걸쳐 보인다.
+    model("hands_idle", arm(3, -4, 2) + arm(-9, -4, 2), SURVIVOR_TEX)
     entries = []
     for i in range(FRAMES):
         t = i / FRAMES * 2 * math.pi

@@ -223,6 +223,8 @@ final class Match {
     private final Map<UUID, Integer> heartbeatAt = new HashMap<>();
     private final Map<UUID, Boolean> jumping = new HashMap<>();
     private final Map<UUID, Boolean> using = new HashMap<>();
+    /** 지금 손에 쥐여 준 아이템 종류 (같은 걸 매 틱 다시 보내지 않으려고). */
+    private final Map<UUID, String> handItem = new HashMap<>();
     private final Map<UUID, Move> moves = new HashMap<>();
     private final Deque<Mark> marks = new ArrayDeque<>();
     private final List<Mark> alerts = new ArrayList<>();
@@ -318,7 +320,6 @@ final class Match {
         for (Survivor v : survivors.values()) {
             Player p = Bukkit.getPlayer(v.id);
             prepare(p, survivorSpawns.get(i++ % survivorSpawns.size()), !s.survivorThirdPerson());
-            p.getInventory().setItem(0, Models.tool("survivor_hands", "손"));
             p.showTitle(Title.title(text("생존자", NamedTextColor.GREEN),
                     text("발전기 " + required + "개를 고치고 탈출하세요", NamedTextColor.GRAY)));
         }
@@ -326,7 +327,6 @@ final class Match {
         if (k != null) {
             prepare(k, killerSpawns.get(ThreadLocalRandom.current().nextInt(killerSpawns.size())), true);
             k.setWalkSpeed(killerWalk());
-            k.getInventory().setItem(0, Models.tool("killer_weapon", "식칼"));
             k.showTitle(Title.title(text("살인마", NamedTextColor.RED),
                     text("생존자를 쓰러뜨려 갈고리에 거세요", NamedTextColor.GRAY)));
         }
@@ -520,33 +520,64 @@ final class Match {
     private void tickUse(int now) {
         for (UUID id : snapshots.keySet()) {
             Player p = Bukkit.getPlayer(id);
-            boolean raised = p != null && p.isHandRaised();
-            boolean was = using.getOrDefault(id, false);
-            using.put(id, raised);
-            if (!raised || moves.containsKey(id)) {
+            if (p == null) {
                 continue;
             }
+            boolean raised = p.isHandRaised();
+            boolean was = using.getOrDefault(id, false);
+            using.put(id, raised);
+            boolean busy = moves.containsKey(id);
             if (id.equals(killer)) {
-                if (carried != null) {
-                    if (!was) {
-                        tryHook(p);
-                    }
-                    continue;
-                }
-                String key = killerTarget(p);
-                if (key != null) {
+                String key = carried != null || busy ? null : killerTarget(p);
+                boolean canHook = carried != null && nearestHook(p) >= 0;
+                // 식칼은 항상 들고 있고, 부술 대상이나 갈고리가 있을 때만 내리찍기 동작이 된다.
+                setHand(p, (key != null || canHook) ? "killer_weapon" : "killer_weapon:static");
+                if (raised && canHook && !was) {
+                    tryHook(p);
+                } else if (raised && key != null) {
                     holds.put(id, new Hold(key, now));
                 }
                 continue;
             }
             Survivor v = survivors.get(id);
-            if (v != null && v.active()) {
-                String key = survivorTarget(p, v);
-                if (key != null) {
-                    holds.put(id, new Hold(key, now));
+            String key = v != null && v.active() && !busy ? survivorTarget(p, v) : null;
+            // 상호작용할 대상이 있을 때만 작업 손을 쥐여 준다. 없으면 맨손(자기 스킨 팔).
+            setHand(p, key != null ? "survivor_hands" : null);
+            if (raised && key != null) {
+                holds.put(id, new Hold(key, now));
+            }
+        }
+    }
+
+    private void setHand(Player p, String kind) {
+        String current = handItem.get(p.getUniqueId());
+        if (java.util.Objects.equals(current, kind)) {
+            return;
+        }
+        handItem.put(p.getUniqueId(), kind);
+        org.bukkit.inventory.ItemStack stack = switch (kind == null ? "" : kind) {
+            case "survivor_hands" -> Models.tool("survivor_hands", "손");
+            case "killer_weapon" -> Models.tool("killer_weapon", "식칼");
+            case "killer_weapon:static" -> Models.tool("killer_weapon", "식칼", false);
+            default -> null;
+        };
+        p.getInventory().setItem(0, stack);
+    }
+
+    private int nearestHook(Player k) {
+        int best = -1;
+        double bestDistance = 3.5 * 3.5;
+        for (int i = 0; i < hooks.size(); i++) {
+            Location center = hooks.get(i).clone().add(0.5, 0.5, 0.5);
+            if (center.getWorld().equals(k.getWorld())) {
+                double d = center.distanceSquared(k.getLocation());
+                if (d <= bestDistance) {
+                    bestDistance = d;
+                    best = i;
                 }
             }
         }
+        return best;
     }
 
     private String survivorTarget(Player p, Survivor self) {
@@ -1252,18 +1283,7 @@ final class Match {
     private void tryHook(Player k) {
         Player target = Bukkit.getPlayer(carried);
         Survivor v = survivors.get(carried);
-        int best = -1;
-        double bestDistance = 3.5 * 3.5;
-        for (int i = 0; i < hooks.size(); i++) {
-            Location center = hooks.get(i).clone().add(0.5, 0.5, 0.5);
-            if (center.getWorld().equals(k.getWorld())) {
-                double d = center.distanceSquared(k.getLocation());
-                if (d <= bestDistance) {
-                    bestDistance = d;
-                    best = i;
-                }
-            }
-        }
+        int best = nearestHook(k);
         if (best < 0 || target == null || v == null) {
             k.sendActionBar(text("갈고리 가까이에서 우클릭하세요", NamedTextColor.GRAY));
             return;
@@ -1471,6 +1491,7 @@ final class Match {
         }
         moves.remove(id);
         checks.remove(id);
+        handItem.remove(id);
         restore(p);
     }
 

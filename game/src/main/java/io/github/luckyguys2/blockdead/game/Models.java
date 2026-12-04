@@ -26,10 +26,18 @@ final class Models {
      * 우클릭을 누르고 있는 동안 서버는 isHandRaised 로, 리소스팩은 use_cycle 로 알 수 있다.
      */
     static ItemStack tool(String name, String label) {
+        return tool(name, label, true);
+    }
+
+    /** usable 이 false 면 우클릭해도 '사용'이 시작되지 않는다 (작업 동작이 나오지 않음). */
+    static ItemStack tool(String name, String label, boolean usable) {
         ItemStack stack = new ItemStack(Material.PAPER);
         stack.setData(DataComponentTypes.ITEM_MODEL, Key.key("blockdead", name));
         stack.setData(DataComponentTypes.ITEM_NAME, Component.text(label));
         stack.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+        if (!usable) {
+            return stack;
+        }
         stack.setData(DataComponentTypes.CONSUMABLE, Consumable.consumable()
                 .consumeSeconds(100000f)
                 .animation(ItemUseAnimation.NONE)

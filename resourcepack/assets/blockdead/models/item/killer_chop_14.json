@@ -171,7 +171,7 @@
    "to": [
     7.5,
     13.5,
-    25
+    14
    ],
    "faces": {
     "north": {
@@ -196,7 +196,7 @@
      "uv": [
       0,
       0,
-      16,
+      7,
       5.0
      ],
      "texture": "#killer_sleeve"
@@ -205,7 +205,7 @@
      "uv": [
       0,
       0,
-      16,
+      7,
       5.0
      ],
      "texture": "#killer_sleeve"
@@ -215,7 +215,7 @@
       0,
       0,
       5.0,
-      16
+      7
      ],
      "texture": "#killer_sleeve"
     },
@@ -224,7 +224,7 @@
       0,
       0,
       5.0,
-      16
+      7
      ],
      "texture": "#killer_sleeve"
     }
