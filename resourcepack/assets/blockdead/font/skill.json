@@ -1,0 +1,451 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/ring.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_00.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_00.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_01.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_01.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_02.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_02.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_03.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_03.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_04.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_04.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_05.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_05.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_06.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_06.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_07.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_07.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_08.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_08.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_09.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_09.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_10.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_10.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_11.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_11.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_12.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_12.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_13.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_13.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_14.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_14.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_15.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_15.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_16.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_16.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_17.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_17.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_18.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_18.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_19.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_19.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_20.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_20.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_21.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_21.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_22.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_22.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/zone_23.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/skill/needle_23.png",
+   "ascent": 14,
+   "height": 18,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "space",
+   "advances": {
+    "": -19
+   }
+  }
+ ]
+}

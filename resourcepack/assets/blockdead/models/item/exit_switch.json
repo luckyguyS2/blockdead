@@ -4,7 +4,7 @@
   "blackstone": "minecraft:block/polished_blackstone",
   "gray": "minecraft:block/gray_concrete",
   "iron": "minecraft:block/iron_block",
-  "red": "minecraft:block/red_concrete",
+  "red_light": "minecraft:block/red_concrete",
   "particle": "minecraft:block/black_concrete"
  },
  "elements": [
@@ -231,7 +231,7 @@
       3,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "south": {
      "uv": [
@@ -240,7 +240,7 @@
       3,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "east": {
      "uv": [
@@ -249,7 +249,7 @@
       4,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "west": {
      "uv": [
@@ -258,7 +258,7 @@
       4,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "up": {
      "uv": [
@@ -267,7 +267,7 @@
       3,
       4
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "down": {
      "uv": [
@@ -276,7 +276,7 @@
       3,
       4
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     }
    }
   },
@@ -299,7 +299,7 @@
       3.0,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "south": {
      "uv": [
@@ -308,7 +308,7 @@
       3.0,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "east": {
      "uv": [
@@ -317,7 +317,7 @@
       4,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "west": {
      "uv": [
@@ -326,7 +326,7 @@
       4,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "up": {
      "uv": [
@@ -335,7 +335,7 @@
       3.0,
       4
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "down": {
      "uv": [
@@ -344,7 +344,7 @@
       3.0,
       4
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     }
    }
   },
@@ -367,7 +367,7 @@
       3,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "south": {
      "uv": [
@@ -376,7 +376,7 @@
       3,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "east": {
      "uv": [
@@ -385,7 +385,7 @@
       4,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "west": {
      "uv": [
@@ -394,7 +394,7 @@
       4,
       2.0
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "up": {
      "uv": [
@@ -403,7 +403,7 @@
       3,
       4
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     },
     "down": {
      "uv": [
@@ -412,7 +412,7 @@
       3,
       4
      ],
-     "texture": "#red"
+     "texture": "#red_light"
     }
    }
   },

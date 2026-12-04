@@ -3,6 +3,7 @@ package io.github.luckyguys2.blockdead.game;
 import io.github.luckyguys2.blockdead.api.ModuleContext;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -61,7 +63,11 @@ final class Match {
     private static final int HOLD_TICKS = 8;
     private static final float WALK = 0.2f;
     private static final double DT = 0.05;
-    private static final int CELLS = 30;
+    /** 스킬 체크 원의 칸 수. 바늘은 1틱에 한 칸 돈다. */
+    private static final int CELLS = 24;
+    private static final Key SKILL_FONT = Key.key("blockdead", "skill");
+    private static final Title.Times SKILL_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(300), Duration.ZERO);
     private static final double TERROR_RADIUS = 32;
 
     enum State {
@@ -115,6 +121,7 @@ final class Match {
         boolean regressing;
         TextDisplay label;
         ItemDisplay model;
+        String frame = "";
 
         Spot(Location block) {
             this.block = block;
@@ -198,6 +205,7 @@ final class Match {
     private final Runnable onFinish;
     private final NamespacedKey cameraKey;
     private final NamespacedKey jumpKey;
+    private final NamespacedKey noJumpKey;
     private final Location arenaCenter;
     private final Map<UUID, Survivor> survivors = new LinkedHashMap<>();
     private final Map<UUID, PlayerSnapshot> snapshots = new LinkedHashMap<>();
@@ -244,6 +252,7 @@ final class Match {
         this.killerName = killerPlayer == null ? "없음" : killerPlayer.getName();
         this.cameraKey = new NamespacedKey(ctx.plugin(), "camera");
         this.jumpKey = new NamespacedKey(ctx.plugin(), "hook_jump");
+        this.noJumpKey = new NamespacedKey(ctx.plugin(), "no_jump");
         for (Player p : survivorPlayers) {
             survivors.put(p.getUniqueId(), new Survivor(p.getUniqueId(), p.getName(), s.bleedSeconds()));
         }
@@ -298,8 +307,11 @@ final class Match {
             change(unused, Material.AIR);
         }
         for (Spot g : gens) {
+            // 모델 모양대로 보이도록 원래 블록은 경기 동안 보이지 않는 벽으로 바꾼다.
+            change(g.block, Material.BARRIER);
             g.label = label(g.block);
             g.model = Models.spawn(ctx, g.center(), "generator", facing(g.block), 1f);
+            g.frame = "generator";
         }
         for (Spot g : gates) {
             g.label = label(g.block);
@@ -335,6 +347,8 @@ final class Match {
         p.setWalkSpeed(WALK);
         p.getActivePotionEffects().forEach(e -> p.removePotionEffect(e.getType()));
         p.teleport(at);
+        // 원작처럼 점프는 없다. 스페이스는 스킬 체크, 판자, 넘기에만 쓴다.
+        addModifier(p, "jump_strength", noJumpKey, -10);
         if (firstPerson) {
             addModifier(p, "camera_distance", cameraKey, -64);
         }
@@ -405,6 +419,7 @@ final class Match {
         }
         clearEffects(p);
         removeModifier(p, "camera_distance", cameraKey);
+        removeModifier(p, "jump_strength", noJumpKey);
         PlayerSnapshot snapshot = snapshots.remove(p.getUniqueId());
         if (snapshot != null) {
             snapshot.restore(p, arena.location(Arena.Kind.LOBBY));
@@ -415,6 +430,7 @@ final class Match {
     static void cleanLeftovers(Player p, org.bukkit.plugin.Plugin plugin) {
         removeModifier(p, "camera_distance", new NamespacedKey(plugin, "camera"));
         removeModifier(p, "jump_strength", new NamespacedKey(plugin, "hook_jump"));
+        removeModifier(p, "jump_strength", new NamespacedKey(plugin, "no_jump"));
         p.setPose(Pose.STANDING, false);
     }
 
@@ -467,6 +483,8 @@ final class Match {
                 continue;
             }
             List<Player> repairers = holders("gen:" + i, null);
+            animate(g, repairers.isEmpty() ? "generator"
+                    : (now / 3) % 2 == 0 ? "generator_run_a" : "generator_run_b");
             if (!repairers.isEmpty()) {
                 g.regressing = false;
                 g.progress += rate(repairers.size()) * DT;
@@ -678,8 +696,9 @@ final class Match {
         if (ThreadLocalRandom.current().nextDouble() >= 1.0 / (s.skillCheckSeconds() * 20)) {
             return;
         }
-        int zone = ThreadLocalRandom.current().nextInt(12, CELLS - 6);
-        checks.put(id, new SkillCheck(key, now + 12, zone, 22));
+        // 원작처럼 원의 아래쪽 절반 어딘가에 구간이 생긴다 (위쪽 0시 = 0칸).
+        int zone = ThreadLocalRandom.current().nextInt(8, 20);
+        checks.put(id, new SkillCheck(key, now + 8, zone, CELLS));
         p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.7f);
     }
 
@@ -688,33 +707,35 @@ final class Match {
             Player p = Bukkit.getPlayer(entry.getKey());
             SkillCheck c = entry.getValue();
             if (p == null || !c.key().equals(active(holds.get(entry.getKey()), now))) {
-                // 손을 뗐으면 조용히 취소한다.
+                // 손을 뗐으면 조용히 취소한다 (원작도 진행도는 그대로 남는다).
                 checks.remove(entry.getKey());
+                if (p != null) {
+                    p.clearTitle();
+                }
                 continue;
             }
-            if (now < c.appear()) {
-                p.sendActionBar(text("! 스킬 체크 !", NamedTextColor.YELLOW));
-                continue;
-            }
-            int pos = (now - c.appear()) * CELLS / c.duration();
-            if (pos >= CELLS) {
+            int pos = now - c.appear();
+            if (pos >= c.duration()) {
                 resolve(p, c, -1);
                 continue;
             }
-            p.sendActionBar(skillBar(c, pos));
+            p.showTitle(Title.title(skillCircle(c.zone(), pos), text("스페이스", NamedTextColor.GRAY), SKILL_TIMES));
         }
     }
 
-    private Component skillBar(SkillCheck c, int needle) {
-        TextComponent.Builder bar = Component.text().append(text("[스페이스] ", NamedTextColor.GRAY));
-        for (int i = 0; i < CELLS; i++) {
-            NamedTextColor color = i == needle ? NamedTextColor.RED
-                    : i == c.zone() ? NamedTextColor.GOLD
-                    : i > c.zone() && i <= c.zone() + 4 ? NamedTextColor.WHITE
-                    : NamedTextColor.DARK_GRAY;
-            bar.append(text(i == needle ? "┃" : "▌", color));
+    /** 리소스팩 글꼴(blockdead:skill)의 원, 구간, 바늘을 한 자리에 겹쳐 그린다. needle 이 음수면 바늘 없이. */
+    private static Component skillCircle(int zone, int needle) {
+        String back = String.valueOf((char) 0xF000);
+        TextComponent.Builder circle = Component.text()
+                .append(Component.text(String.valueOf((char) 0xE000), NamedTextColor.GRAY).font(SKILL_FONT))
+                .append(Component.text(back).font(SKILL_FONT))
+                .append(Component.text(String.valueOf((char) (0xE100 + zone)), NamedTextColor.WHITE).font(SKILL_FONT));
+        if (needle >= 0) {
+            circle.append(Component.text(back).font(SKILL_FONT))
+                    .append(Component.text(String.valueOf((char) (0xE200 + needle)), NamedTextColor.RED)
+                            .font(SKILL_FONT));
         }
-        return bar.build();
+        return circle.build();
     }
 
     private void judge(Player p, SkillCheck c) {
@@ -724,8 +745,9 @@ final class Match {
         }
         // 핑만큼 늦게 도착한 입력을 보정한다.
         int effective = Math.max(c.appear(), now - Math.round(p.getPing() / 50f));
-        int pos = (effective - c.appear()) * CELLS / c.duration();
-        int grade = pos == c.zone() ? 2 : pos > c.zone() && pos <= c.zone() + 4 ? 1 : -1;
+        int pos = effective - c.appear();
+        // 첫 칸이 대성공, 그 뒤 3칸이 성공 (원작처럼 대성공은 구간 시작 부분).
+        int grade = pos == c.zone() ? 2 : pos > c.zone() && pos <= c.zone() + 3 ? 1 : -1;
         resolve(p, c, grade);
     }
 
@@ -735,6 +757,7 @@ final class Match {
         int now = now();
         checks.remove(id);
         nextCheck.put(id, now + 60);
+        p.clearTitle();
         boolean gen = c.key().startsWith("gen:");
         Spot g = gen ? gens.get(Integer.parseInt(c.key().substring(4))) : null;
         Survivor target = gen ? null : survivors.get(UUID.fromString(c.key().substring(7)));
@@ -1003,11 +1026,18 @@ final class Match {
 
     // ------------------------------------------------------------------ 행동
 
+    private static void animate(Spot g, String frame) {
+        if (!frame.equals(g.frame)) {
+            g.frame = frame;
+            Models.set(g.model, frame);
+        }
+    }
+
     private void completeGenerator(Spot g) {
         g.progress = s.repairSeconds();
         g.done = true;
         doneCount++;
-        Models.set(g.model, "generator_done");
+        animate(g, "generator_done");
         sound(g.center(), Sound.BLOCK_BEACON_ACTIVATE, 3f, 1.2f);
         ctx.event("발전기 완료 " + doneCount + "/" + required);
         if (doneCount >= required && !powered) {
