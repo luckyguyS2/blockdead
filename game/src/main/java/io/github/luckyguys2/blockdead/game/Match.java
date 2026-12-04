@@ -265,6 +265,10 @@ final class Match {
     private int startTick;
     private int killerReady;
     private int killerHoldTicks;
+    /** 판자 기절이 끝나는 틱. 0 이면 기절 아님. */
+    private int stunUntil;
+    /** 사람마다 '스페이스: 판자 내리기' 같은 안내를 다시 띄울 수 있는 틱. */
+    private final Map<UUID, Integer> hintAt = new HashMap<>();
     private String killerHoldKey;
     private UUID carried;
     private double collapseLeft = -1;
@@ -775,7 +779,29 @@ final class Match {
     }
 
     /** 살인마가 우클릭을 유지하는 행동: 발전기 부수기, 판자 부수기. */
+    private boolean stunned() {
+        return stunUntil > 0 && now() < stunUntil;
+    }
+
     private void tickKiller(int now) {
+        if (stunUntil > 0) {
+            Player k = killerPlayer();
+            if (now < stunUntil) {
+                killerHoldKey = null;
+                killerHoldTicks = 0;
+                if (k != null && k.getWalkSpeed() != 0f) {
+                    k.setWalkSpeed(0f);
+                }
+                if (k != null && now % 4 == 0) {
+                    k.getWorld().spawnParticle(Particle.CRIT, k.getEyeLocation().add(0, 0.5, 0), 4, 0.3, 0.1, 0.3, 0.05);
+                }
+                return;
+            }
+            stunUntil = 0;
+            if (k != null) {
+                k.setWalkSpeed(killerWalk());
+            }
+        }
         String key = killer == null || carried != null ? null : active(holds.get(killer), now);
         double needed = 0;
         if (key != null && key.startsWith("gen:")) {
@@ -828,6 +854,9 @@ final class Match {
         Player p = Bukkit.getPlayer(v.id);
         if (p == null) {
             return;
+        }
+        if (now % 5 == 0) {
+            hint(p, v, now);
         }
         switch (v.state) {
             case INJURED -> {
@@ -1173,6 +1202,9 @@ final class Match {
         if (!isKiller && (v == null || !v.active())) {
             return;
         }
+        if (isKiller && stunned()) {
+            return;
+        }
         Location at = p.getLocation();
         if (!isKiller) {
             for (Pallet pallet : pallets) {
@@ -1239,8 +1271,7 @@ final class Match {
         ctx.event("판자 내림: " + p.getName());
         Player k = killerPlayer();
         if (k != null && k.getWorld().equals(world) && flat(k.getLocation(), pallet.center()) <= 1.7 * 1.7) {
-            k.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 6, false, false));
-            k.showTitle(Title.title(Component.empty(), text("판자에 맞았습니다", NamedTextColor.GOLD)));
+            stun(k, p);
             if (carried != null) {
                 Survivor freed = survivors.get(carried);
                 Player c = Bukkit.getPlayer(carried);
@@ -1253,6 +1284,66 @@ final class Match {
             }
             ctx.event("판자 기절: " + killerName);
         }
+    }
+
+    /** 원작처럼 판자에 맞은 살인마는 잠깐 아무것도 못 한다: 못 움직이고, 못 때리고, 고개가 젖혀진다. */
+    private void stun(Player k, Player by) {
+        int ticks = (int) Math.round(s.palletStunSeconds() * 20);
+        stunUntil = now() + ticks;
+        killerHoldKey = null;
+        killerHoldTicks = 0;
+        holds.remove(killer);
+        k.setWalkSpeed(0f);
+        k.setSprinting(false);
+        k.setVelocity(new Vector());
+        Location look = k.getLocation();
+        look.setPitch(Math.max(-60f, look.getPitch() - 25f));
+        look.setYaw(look.getYaw() + (ThreadLocalRandom.current().nextBoolean() ? 18f : -18f));
+        k.teleport(look);
+        k.showTitle(Title.title(text("기절", NamedTextColor.RED), text("판자에 맞았습니다", NamedTextColor.GRAY),
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(ticks * 50L), Duration.ofMillis(200))));
+        sound(k.getLocation(), Sound.ITEM_SHIELD_BREAK, 1.6f, 0.6f);
+        sound(k.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.6f, 0.7f);
+        k.getWorld().spawnParticle(Particle.CRIT, k.getEyeLocation(), 25, 0.4, 0.3, 0.4, 0.2);
+        notice(by, text("살인마 기절!", NamedTextColor.GOLD));
+        by.playSound(by, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8f, 1.4f);
+    }
+
+    /** 원작의 버튼 안내처럼, 판자나 창틀 가까이 가면 스페이스로 무엇을 하는지 잠깐 알려 준다. */
+    private void hint(Player p, Survivor v, int now) {
+        UUID id = p.getUniqueId();
+        if (!v.active() || checks.containsKey(id) || moves.containsKey(id) || hintAt.getOrDefault(id, 0) > now) {
+            return;
+        }
+        Location at = p.getLocation();
+        String what = null;
+        for (Pallet pallet : pallets) {
+            if (pallet.broken) {
+                continue;
+            }
+            double d = flat(at, pallet.center());
+            if (!pallet.down && d <= 1.8 * 1.8) {
+                what = "판자 내리기";
+                break;
+            }
+            if (pallet.down && d <= 1.6 * 1.6) {
+                what = "판자 넘기";
+                break;
+            }
+        }
+        if (what == null) {
+            for (Window window : windows) {
+                if (flat(at, window.center()) <= 1.5 * 1.5 && Math.abs(at.getY() - window.sill.getY()) < 1.2) {
+                    what = "창틀 넘기";
+                    break;
+                }
+            }
+        }
+        if (what == null) {
+            return;
+        }
+        notice(p, text("[스페이스] ", NamedTextColor.WHITE).append(text(what, NamedTextColor.GRAY)));
+        hintAt.put(id, now + 30);
     }
 
     private void enterLocker(Player p, Survivor v, int index) {
@@ -1492,7 +1583,7 @@ final class Match {
         event.setCancelled(true);
         if (event instanceof EntityDamageByEntityEvent byEntity
                 && byEntity.getDamager() instanceof Player attacker
-                && attacker.getUniqueId().equals(killer)) {
+                && attacker.getUniqueId().equals(killer) && !stunned()) {
             Survivor v = survivors.get(victim.getUniqueId());
             if (v != null) {
                 hit(attacker, victim, v);
@@ -1511,6 +1602,10 @@ final class Match {
             return;
         }
         boolean isKiller = id.equals(killer);
+        if (isKiller && stunned()) {
+            event.setCancelled(true);
+            return;
+        }
         if (isKiller && carried != null) {
             event.setCancelled(true);
             tryHook(p);
@@ -1568,6 +1663,9 @@ final class Match {
             return;
         }
         event.setCancelled(true);
+        if (p.getUniqueId().equals(killer) && stunned()) {
+            return;
+        }
         if (p.getUniqueId().equals(killer)) {
             pickUp(p, target, v);
         } else {

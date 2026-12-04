@@ -23,7 +23,8 @@ record Settings(
         double hitCooldown,
         double palletBreakSeconds,
         double skillCheckSeconds,
-        double killerScale) {
+        double killerScale,
+        double palletStunSeconds) {
 
     static Settings from(ConfigurationSection c) {
         return new Settings(
@@ -46,7 +47,8 @@ record Settings(
                 positive(c.getDouble("killer.hit-cooldown", 2.7)),
                 positive(c.getDouble("killer.pallet-break-seconds", 2.6)),
                 positive(c.getDouble("generator.skill-check-every", 7)),
-                Math.max(0.5, Math.min(1.5, c.getDouble("killer.scale", 1.12))));
+                Math.max(0.5, Math.min(1.5, c.getDouble("killer.scale", 1.12))),
+                positive(c.getDouble("killer.pallet-stun-seconds", 2.0)));
     }
 
     private static double positive(double value) {
