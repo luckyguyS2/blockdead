@@ -110,7 +110,6 @@ final class Hud {
             case "rescue" -> '';
             case "kick" -> '';
             case "saw" -> '';
-            case "saw" -> '';
             default -> '';
         };
         return Component.text()

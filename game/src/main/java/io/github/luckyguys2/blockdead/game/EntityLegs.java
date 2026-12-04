@@ -26,6 +26,8 @@ final class EntityLegs {
     private final Location chest;
     /** 다리 뿌리 (가슴 기준). 0번이 정면 위에서 찌르는 다리. */
     private final Vector3f[] bases;
+    /** 발톱이 가슴으로 들어오는 방향 (가슴에서 바깥쪽). */
+    private final Vector3f[] approach;
     private final List<ItemDisplay[]> parts = new ArrayList<>();
     private final float[] phase;
 
@@ -37,12 +39,20 @@ final class EntityLegs {
         // 바라보는 쪽(앞)과 오른쪽
         Vector3f f = new Vector3f((float) -Math.sin(yaw), 0, (float) Math.cos(yaw));
         Vector3f r = new Vector3f(-f.z, 0, f.x);
-        // 원작처럼 갈고리를 둘러싸고 낮게: 앞 두 개는 눈높이 위로 조금, 옆 하나, 뒤 하나는 갈고리 기둥 꼭대기에서
+        // 다리는 모두 갈고리 기둥 꼭대기와 팔(사람 뒤 위)에서 자라 나와, 사람 앞쪽 위로 크게 휘어
+        // 돌아온 뒤 발톱 끝이 가슴을 겨눈다 (원작처럼 처형대와 이어진 새장 모양).
+        Vector3f back = new Vector3f(f).mul(-1);
         bases = new Vector3f[] {
-                new Vector3f(f).mul(2.1f).add(new Vector3f(r).mul(0.7f)).add(0, 1.5f, 0),
-                new Vector3f(f).mul(1.7f).add(new Vector3f(r).mul(-1.4f)).add(0, 1.3f, 0),
-                new Vector3f(r).mul(1.9f).add(new Vector3f(f).mul(0.2f)).add(0, 1.7f, 0),
-                new Vector3f(f).mul(-1.3f).add(0, 2.3f, 0),
+                new Vector3f(back).mul(1.35f).add(new Vector3f(r).mul(0.25f)).add(0, 2.15f, 0),
+                new Vector3f(back).mul(1.35f).add(new Vector3f(r).mul(-0.25f)).add(0, 2.15f, 0),
+                new Vector3f(back).mul(0.5f).add(new Vector3f(r).mul(0.35f)).add(0, 1.95f, 0),
+                new Vector3f(back).mul(0.5f).add(new Vector3f(r).mul(-0.35f)).add(0, 1.95f, 0),
+        };
+        approach = new Vector3f[] {
+                new Vector3f(f).add(new Vector3f(r).mul(0.45f)).add(0, 0.35f, 0).normalize(),
+                new Vector3f(f).add(new Vector3f(r).mul(-0.45f)).add(0, 0.35f, 0).normalize(),
+                new Vector3f(r).add(new Vector3f(f).mul(0.5f)).add(0, 0.3f, 0).normalize(),
+                new Vector3f(r).mul(-1).add(new Vector3f(f).mul(0.5f)).add(0, 0.3f, 0).normalize(),
         };
         phase = new float[bases.length];
         for (int i = 0; i < bases.length; i++) {
@@ -59,7 +69,7 @@ final class EntityLegs {
         }
         // 처음엔 뿌리 근처에 접혀 있다가 내려온다
         for (int i = 0; i < bases.length; i++) {
-            place(i, 3.6f, 0, 0);
+            place(i, 2.4f, 0, 0);
         }
     }
 
@@ -83,20 +93,16 @@ final class EntityLegs {
      */
     void place(int i, float reach, float wobble, int ticks) {
         Vector3f b = bases[i];
-        Vector3f toward = new Vector3f(b).normalize();
-        reach = Math.min(reach, b.length() * 0.8f);
+        Vector3f toward = approach[i];
+        reach = Math.max(-0.7f, Math.min(reach, 2.4f));
         Vector3f tip = new Vector3f(toward).mul(reach);
         if (wobble > 0) {
             ThreadLocalRandom rnd = ThreadLocalRandom.current();
             tip.add((rnd.nextFloat() - 0.5f) * wobble, (rnd.nextFloat() - 0.5f) * wobble, (rnd.nextFloat() - 0.5f) * wobble);
         }
-        // 무릎: 뿌리와 끝 사이에서 바깥 위로 불룩하게 꺾인다 (거미 다리)
-        Vector3f out = new Vector3f(b.x, 0, b.z);
-        if (out.lengthSquared() < 1e-4) {
-            out.set(1, 0, 0);
-        }
-        out.normalize();
-        Vector3f knee = new Vector3f(b).add(tip).mul(0.5f).add(new Vector3f(out).mul(0.55f)).add(0, 0.45f, 0);
+        // 무릎: 사람 앞(또는 옆) 위쪽 높이. 발톱이 멀리 있을수록 무릎도 바깥으로 밀린다
+        float out = 1.45f + Math.max(0, reach) * 0.35f;
+        Vector3f knee = new Vector3f(toward.x, 0, toward.z).normalize().mul(out).add(0, 1.75f + Math.max(0, reach) * 0.2f, 0);
         Vector3f toKnee = new Vector3f(knee).sub(tip);
         if (toKnee.lengthSquared() < 1e-4) {
             toKnee.set(0, 1, 0);
