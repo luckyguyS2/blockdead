@@ -47,14 +47,19 @@ SCALE = 0.55
 
 
 def hammer():
+    """원작 힐빌리 망치: 곡괭이에 가까운 모양. 한쪽은 뭉툭한 망치 면, 반대쪽은 아래로 휜 긴 뾰족 날."""
     return [
         el([7, -10, 7], [9, 15, 9], "hammer_wood"),
         el([6.7, -10, 6.7], [9.3, -3, 9.3], "hammer_tape"),
-        el([6.6, 13.5, 6.6], [9.4, 15.5, 9.4], "hammer_head"),
-        el([2.5, 15, 5.5], [13.5, 21, 10.5], "hammer_head"),
-        el([1.5, 15.5, 6], [2.5, 20.5, 10], "hammer_face"),
-        el([13.5, 16, 6.5], [15, 20, 9.5], "hammer_face"),
-        el([6.5, 21, 6.5], [9.5, 22, 9.5], "hammer_head"),
+        el([6.6, 13, 6.6], [9.4, 14.5, 9.4], "hammer_head"),
+        el([6, 14.5, 6], [10, 19.5, 10], "hammer_head"),       # 머리 가운데 (자루 끼우는 곳)
+        el([3, 15, 6.5], [6, 19, 9.5], "hammer_head"),         # 뭉툭한 쪽
+        el([2, 15.5, 7], [3, 18.5, 9], "hammer_face"),
+        el([10, 15.5, 7], [13.5, 18.8, 9], "hammer_head"),     # 곡괭이 날: 점점 가늘고 아래로 휜다
+        el([13.5, 15, 7.3], [16.5, 18, 8.7], "hammer_head"),
+        el([16.5, 14.2, 7.6], [19, 16.8, 8.4], "hammer_head"),
+        el([19, 13.2, 7.8], [21, 15.4, 8.2], "hammer_face"),
+        el([6.5, 19.5, 6.5], [9.5, 20.3, 9.5], "hammer_head"),
     ]
 
 
@@ -141,6 +146,57 @@ def third_person_hammer():
     return {"rotation": saw.to_xyz(total), "translation": [round(v, 2) for v in t], "scale": [scale] * 3}
 
 
+MOTION_FRAMES = 12
+
+
+def lerp(a, b, t):
+    return a + (b - a) * max(0.0, min(1.0, t))
+
+
+def saw_disp(rot, tr):
+    return {"rotation": [round(v, 1) for v in rot],
+            "translation": [round(saw.VIEW_X + tr[0], 2), round(tr[1], 2), round(tr[2], 2)], "scale": [1, 1, 1]}
+
+
+def lower(s, start):
+    """start 이후 전기톱을 화면 아래로 내린다."""
+    t = (s - start) / (1 - start)
+    return lerp(0, -16, t), lerp(0, -25, t)
+
+
+def saw_hit(s):
+    """맞힘: 톱을 왼쪽 아래로 크게 그어 내린 뒤(피), 부르르 떨다가 내린다."""
+    sweep = min(1.0, s / 0.22)
+    rz = lerp(0, -34, sweep)
+    tx = lerp(0, -7, sweep)
+    ty = lerp(0, -3, sweep)
+    shake = 0.6 * math.sin(s * 90) if 0.22 < s < 0.6 else 0
+    dy, rx_ = lower(s, 0.62) if s > 0.62 else (0, 0)
+    return saw_disp([rx_, 0, rz], [tx + shake, ty + dy, 0]), s < 0.5
+
+
+def saw_bump(s):
+    """부딪힘: 톱이 튕겨 올라오며 크게 흔들리고, 비틀거린 뒤 내린다."""
+    kick = math.sin(min(1.0, s / 0.18) * math.pi)
+    rz = -24 * kick
+    ty = 4 * kick
+    tz = 4 * kick
+    shake = 1.2 * math.sin(s * 120) * max(0, 1 - s / 0.6)
+    dy, rx_ = lower(s, 0.65) if s > 0.65 else (0, 0)
+    return saw_disp([rx_ - 10 * kick, 0, rz], [shake, ty + dy, tz]), s < 0.3
+
+
+def saw_miss(s):
+    """빗나감(버튼 뗌): 톱이 힘없이 처지며 내려간다."""
+    sag = min(1.0, s / 0.35)
+    dy, rx_ = lower(s, 0.35) if s > 0.35 else (0, 0)
+    return saw_disp([rx_, 0, lerp(0, -14, sag)], [0, lerp(0, -2, sag) + dy, 0]), s < 0.2
+
+
+def write_raw(name, elements, display):
+    saw.write_model(name, {"textures": saw.textures_map(), "elements": elements, "display": display})
+
+
 def tex_map():
     return saw.textures_map() | {k: f"blockdead:item/{k}" for k in
                                  ("hammer_wood", "hammer_head", "hammer_face", "hammer_tape")}
@@ -178,11 +234,32 @@ if __name__ == "__main__":
     entries.append({"threshold": start, "model": saw.ref("killer_fp_hammer")})
     hammer_anim = {"type": "minecraft:range_dispatch", "property": "minecraft:cooldown", "entries": entries,
                    "fallback": saw.ref("killer_fp_hammer")}
-    idle = {"type": "minecraft:composite", "models": [saw.ref("killer_fp_saw_side"), saw.ref("killer_fp_arm_right"),
-                                                      hammer_anim]}
+    # 전기톱 동작 (돌진이 끝난 뒤 쿨타임 동안): 남은 쿨타임 비율로 프레임을 고른다
+    def motion(name, frames_fn):
+        entries = []
+        for k in range(MOTION_FRAMES):
+            sp = (k + 0.5) / MOTION_FRAMES
+            disp, spin = frames_fn(sp)
+            write_raw(f"killer_saw_{name}_{k}", saw.fp_elements(spin), fp(disp))
+        # 남은 비율 r = 1 - s. 오름차순 문턱
+        for k in reversed(range(MOTION_FRAMES)):
+            entries.append({"threshold": round(1 - (k + 1) / MOTION_FRAMES, 4),
+                            "model": saw.ref(f"killer_saw_{name}_{k}")})
+        return {"type": "minecraft:range_dispatch", "property": "minecraft:cooldown", "entries": entries,
+                "fallback": saw.ref(f"killer_saw_{name}_0")}
+
+    motions = {"saw_hit": motion("hit", saw_hit), "saw_bump": motion("bump", saw_bump),
+               "saw_miss": motion("miss", saw_miss)}
+    # 원작처럼 전기톱을 안 쓸 때는 1인칭에 망치만 보인다
+    idle = {"type": "minecraft:composite", "models": [saw.ref("killer_fp_arm_right"), hammer_anim]}
     item = json.loads((ROOT / "items" / "killer_saw.json").read_text())
     first = item["model"]["cases"][0]["model"]
-    first["on_false"] = idle
+    first["on_false"] = {"type": "minecraft:select", "property": "minecraft:custom_model_data", "index": 0,
+                         "cases": [{"when": k, "model": v} for k, v in motions.items()]
+                         + [{"when": "hammer_hit", "model": idle}],
+                         "fallback": idle}
+    # 동작마다 아이템을 바꿔 끼우므로 손을 내렸다 올리는 교체 동작은 끈다
+    item["hand_animation_on_swap"] = False
     first["on_true"]["fallback"] = saw.ref("killer_saw")
     item["model"]["fallback"] = saw.ref("killer_hammer_held")
     (ROOT / "items" / "killer_saw.json").write_text(json.dumps(item, indent=1) + "\n", encoding="utf-8")

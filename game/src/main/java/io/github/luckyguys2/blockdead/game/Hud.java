@@ -88,8 +88,20 @@ final class Hud {
                 .build();
     }
 
+    /** 과부하 게이지: 오른쪽 아래 퍼크 마름모 왼쪽에 작은 막대 (20칸). 폭 0. */
+    static Component meter(double ratio, TextColor color, int right) {
+        int width = 12 + 4 + 20 * 4;
+        int x = right - 48 - 41 - 10 - width;
+        TextComponent.Builder b = Component.text();
+        b.append(space(x)).append(bar("saw", ratio, color, 20)).append(space(-x - width));
+        return b.build();
+    }
+
     private static Component bar(String kind, double ratio, TextColor color) {
-        int segments = 40;
+        return bar(kind, ratio, color, 40);
+    }
+
+    private static Component bar(String kind, double ratio, TextColor color, int segments) {
         int filled = (int) Math.round(Math.max(0, Math.min(1, ratio)) * segments);
         char icon = switch (kind) {
             case "gen" -> '';
@@ -97,6 +109,7 @@ final class Hud {
             case "gate" -> '';
             case "rescue" -> '';
             case "kick" -> '';
+            case "saw" -> '';
             default -> '';
         };
         return Component.text()

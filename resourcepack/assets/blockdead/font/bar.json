@@ -71,6 +71,15 @@
    "chars": [
     ""
    ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/saw.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
   }
  ]
 }

@@ -27,7 +27,7 @@ ICONS = ["healthy", "injured", "dying", "carried", "hooked", "dead", "escaped", 
 SPACE_POS, SPACE_NEG = 0xE400, 0xE410
 ICON_BASE = 0xE300          # + 줄*16 + 아이콘 번호, 줄 0~3 생존자, 4 발전기
 BAR = {"fill": 0xE500, "empty": 0xE501, "gen": 0xE510, "heal": 0xE511, "gate": 0xE512, "rescue": 0xE513,
-       "kick": 0xE514, "hook": 0xE515}
+       "kick": 0xE514, "hook": 0xE515, "saw": 0xE516}
 
 WHITE, RED, DARK = (240, 240, 240, 255), (200, 30, 30, 255), (20, 20, 22, 230)
 
@@ -121,6 +121,13 @@ def bar_glyph(kind):
         d.polygon([(6, 28), (18, 4), (30, 28)], outline=RED, width=3); d.line([(18, 12), (18, 21)], fill=RED, width=3)
     elif kind == "hook":
         return icon("hooked")
+    elif kind == "saw":
+        # 전기톱: 몸통과 톱날
+        d.rectangle([4, 14, 16, 28], fill=(200, 40, 30, 255))
+        d.rectangle([16, 18, 33, 24], fill=WHITE)
+        for x in range(17, 33, 4):
+            d.rectangle([x, 16, x + 1, 26], fill=(150, 150, 155, 255))
+        d.rectangle([6, 9, 14, 13], outline=WHITE, width=2)
     return finish(img)
 
 
