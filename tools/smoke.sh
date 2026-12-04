@@ -47,7 +47,7 @@ run() {  # $1: 이름, 나머지: 콘솔 명령
 }
 
 run first "bd arena build rustyard confirm 20261204"
-run second "bd arena build rustyard confirm 20261204"
+run second "bd arena build rustyard confirm 20261204" "bd lobby build"
 
 for f in run-first.log run-second.log; do
   echo "===== $f (BlockDead, 오류) ====="

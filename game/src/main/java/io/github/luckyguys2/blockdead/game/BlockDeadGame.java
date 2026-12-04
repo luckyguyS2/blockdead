@@ -58,6 +58,7 @@ public final class BlockDeadGame implements GameModule, Listener {
     private final Map<String, String> editing = new HashMap<>();
     private Match match;
     private ResourcePack pack;
+    private Lobby lobby;
     /** 사람마다 HUD 왼쪽 거리 (/bd hud). hud.yml 에 저장. */
     private final Map<UUID, Integer> hudLeft = new HashMap<>();
 
@@ -66,9 +67,34 @@ public final class BlockDeadGame implements GameModule, Listener {
         this.context = context;
         this.arenas = new ArenaStore(context.dataFolder());
         this.pack = new ResourcePack(context);
+        this.lobby = new Lobby(context, new Lobby.Starter() {
+            @Override
+            public String start(String map, Player killer, List<Player> survivors) {
+                return startMatch(map, killer, survivors);
+            }
+
+            @Override
+            public boolean busy(UUID id) {
+                return match != null && match.involves(id);
+            }
+
+            @Override
+            public boolean matchRunning() {
+                return match != null;
+            }
+
+            @Override
+            public Location spectateFrom() {
+                return match == null ? null : match.spectateFrom();
+            }
+        });
         reload();
         context.listen(this);
         setupMapWorld();
+        lobby.start();
+        if (lobby.config().sendOnJoin() && lobby.built()) {
+            context.runLater(() -> Bukkit.getOnlinePlayers().forEach(lobby::enter), 20);
+        }
         context.event("게임 모듈 켜짐");
     }
 
@@ -103,6 +129,9 @@ public final class BlockDeadGame implements GameModule, Listener {
         if (match != null) {
             match.stop("업데이트로 경기를 중단했습니다");
         }
+        if (lobby != null) {
+            lobby.close();
+        }
         pack.close();
         context.event("게임 모듈 꺼짐");
     }
@@ -123,6 +152,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             }
         }
         pack.load(game.getBoolean("resource-pack.enabled", true), game.getBoolean("resource-pack.required", false));
+        lobby.load(Lobby.Config.from(game));
     }
 
     private YamlConfiguration loadYaml(String name) throws IOException, InvalidConfigurationException {
@@ -165,6 +195,14 @@ public final class BlockDeadGame implements GameModule, Listener {
         if (!welcome.isBlank()) {
             event.getPlayer().sendMessage(Component.text(welcome, NamedTextColor.GOLD));
         }
+        Player joined = event.getPlayer();
+        if (lobby.config().sendOnJoin() && lobby.built()) {
+            context.runLater(() -> {
+                if (joined.isOnline() && (match == null || !match.involves(joined.getUniqueId()))) {
+                    lobby.enter(joined);
+                }
+            }, 10);
+        }
     }
 
     @EventHandler
@@ -173,10 +211,18 @@ public final class BlockDeadGame implements GameModule, Listener {
         if (match != null) {
             match.onQuit(event.getPlayer());
         }
+        if (match == null || !match.involves(event.getPlayer().getUniqueId())) {
+            lobby.quit(event.getPlayer());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onDamage(EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player hurt && lobby.inside(hurt.getUniqueId())
+                && (match == null || !match.involves(hurt.getUniqueId()))) {
+            event.setCancelled(true);
+            return;
+        }
         if (match != null) {
             match.onDamage(event);
         }
@@ -184,6 +230,12 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
+        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND
+                && event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
+                && lobby.onClick(event.getPlayer(), event.getClickedBlock())) {
+            event.setCancelled(true);
+            return;
+        }
         if (match != null) {
             match.onInteractBlock(event);
         }
@@ -248,6 +300,9 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @EventHandler
     public void onDismount(EntityDismountEvent event) {
+        if (event.getEntity() instanceof Player rider) {
+            lobby.onDismount(rider, event.getDismounted());
+        }
         if (match != null) {
             match.onDismount(event);
         }
@@ -255,6 +310,10 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @EventHandler
     public void onFood(FoodLevelChangeEvent event) {
+        if (lobby.inside(event.getEntity().getUniqueId())) {
+            event.setCancelled(true);
+            return;
+        }
         if (match != null && match.involves(event.getEntity().getUniqueId())) {
             event.setCancelled(true);
         }
@@ -270,6 +329,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             case "leave" -> leave(sender);
             case "hello" -> say(sender, messages.getString("hello", "안녕하세요"), NamedTextColor.GOLD);
             case "hud" -> hud(sender, args);
+            case "lobby" -> lobbyCommand(sender, args);
             case "pack" -> {
                 say(sender, "리소스팩: " + pack.status(), NamedTextColor.WHITE);
                 if (sender instanceof Player player) {
@@ -329,6 +389,10 @@ public final class BlockDeadGame implements GameModule, Listener {
             say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
             return;
         }
+        if (lobby.built()) {
+            lobby.enter(player);
+            return;
+        }
         if (match != null) {
             say(sender, "경기가 진행 중입니다. 끝난 뒤에 참가하세요.", NamedTextColor.RED);
             return;
@@ -338,6 +402,14 @@ public final class BlockDeadGame implements GameModule, Listener {
     }
 
     private void leave(CommandSender sender) {
+        if (sender instanceof Player player && lobby.inside(player.getUniqueId())) {
+            if (match != null && match.involves(player.getUniqueId())) {
+                say(sender, "경기 중에는 나갈 수 없습니다.", NamedTextColor.RED);
+                return;
+            }
+            lobby.leave(player);
+            return;
+        }
         if (sender instanceof Player player && queue.remove(player.getUniqueId())) {
             announce(player.getName() + " 님이 참가를 취소했습니다 (" + queueSize() + "명)");
         } else {
@@ -384,7 +456,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                 say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
                 return;
             }
-            Match created = new Match(context, settings, arena, List.of(), player, () -> match = null, hudLeft);
+            Match created = new Match(context, settings, arena, List.of(), player, this::ended, hudLeft);
             match = created;
             queue.clear();
             try {
@@ -426,7 +498,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                     + "곳 이상 필요합니다 (지금 " + arena.count(Arena.Kind.GENERATOR) + "곳)", NamedTextColor.RED);
             return;
         }
-        Match created = new Match(context, settings, arena, survivorPlayers, killer, () -> match = null, hudLeft);
+        Match created = new Match(context, settings, arena, survivorPlayers, killer, this::ended, hudLeft);
         match = created;
         queue.clear();
         try {
@@ -435,6 +507,80 @@ public final class BlockDeadGame implements GameModule, Listener {
             created.stop("시작 중 오류");
             throw error;
         }
+    }
+
+    /** 경기가 끝났을 때 (Match 가 부른다). */
+    private void ended() {
+        Match finished = match;
+        match = null;
+        if (finished != null && lobby != null) {
+            lobby.finished(finished.results);
+        }
+    }
+
+    /** 로비에서 자동 시작. 실패하면 이유. */
+    private String startMatch(String map, Player killer, List<Player> survivorPlayers) {
+        if (match != null) {
+            return "이미 경기 중입니다";
+        }
+        Arena arena = arenas.get(map);
+        if (arena == null) {
+            return "맵 " + map + " 이 없습니다. OP 가 /bd arena build rustyard 로 지어야 합니다";
+        }
+        List<String> problems = arena.problems();
+        if (!problems.isEmpty()) {
+            return "맵 준비가 덜 됐습니다: " + String.join(", ", problems);
+        }
+        int need = Match.requiredFor(settings, survivorPlayers.size());
+        if (arena.count(Arena.Kind.GENERATOR) < need) {
+            return "발전기 자리가 모자랍니다";
+        }
+        Match created = new Match(context, settings, arena, survivorPlayers, killer, this::ended, hudLeft);
+        match = created;
+        queue.clear();
+        try {
+            created.begin();
+        } catch (RuntimeException error) {
+            created.stop("시작 중 오류");
+            throw error;
+        }
+        return null;
+    }
+
+    /** /bd lobby [build|auto on|off] */
+    private void lobbyCommand(CommandSender sender, String[] args) throws IOException {
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        if (action.equals("build") || action.equals("auto")) {
+            if (!sender.hasPermission(ADMIN)) {
+                say(sender, "OP 만 사용할 수 있습니다.", NamedTextColor.RED);
+                return;
+            }
+            if (action.equals("auto")) {
+                boolean on = args.length > 2 && args[2].equalsIgnoreCase("on");
+                lobby.setAuto(on);
+                say(sender, "로비 자동 시작: " + (on ? "켬" : "끔") + " (서버를 다시 켜면 game.yml 값으로 돌아갑니다)",
+                        NamedTextColor.GREEN);
+                return;
+            }
+            if (Bukkit.getWorld(MapWorld.WORLD) == null && MapWorld.open(context) == null) {
+                say(sender, "맵 월드를 열지 못했습니다.", NamedTextColor.RED);
+                return;
+            }
+            say(sender, "모닥불 로비를 짓는 중...", NamedTextColor.YELLOW);
+            lobby.build();
+            context.event("로비 생성");
+            say(sender, "다 지었습니다. /bd lobby 로 가 보세요. 이제 접속하면 바로 로비로 갑니다.", NamedTextColor.GREEN);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            say(sender, "사용법: /bd lobby build | auto on|off", NamedTextColor.GRAY);
+            return;
+        }
+        if (match != null && match.involves(player.getUniqueId())) {
+            say(sender, "경기 중입니다.", NamedTextColor.RED);
+            return;
+        }
+        lobby.enter(player);
     }
 
     private void stop(CommandSender sender) {
@@ -751,13 +897,17 @@ public final class BlockDeadGame implements GameModule, Listener {
         boolean admin = sender.hasPermission(ADMIN);
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            options.addAll(List.of("join", "leave", "hello", "pack", "hud"));
+            options.addAll(List.of("join", "leave", "lobby", "hello", "pack", "hud"));
             if (admin) {
                 options.addAll(List.of("arena", "start", "stop", "check", "testerror"));
             }
         } else if (admin) {
             String sub = args[0].toLowerCase(Locale.ROOT);
-            if (args.length == 2 && sub.equals("arena")) {
+            if (args.length == 2 && sub.equals("lobby")) {
+                options.addAll(List.of("build", "auto"));
+            } else if (args.length == 3 && sub.equals("lobby") && args[1].equalsIgnoreCase("auto")) {
+                options.addAll(List.of("on", "off"));
+            } else if (args.length == 2 && sub.equals("arena")) {
                 options.addAll(List.of("build", "tp", "demo", "create", "select", "add", "remove", "info", "show", "list"));
             } else if (args.length == 2 && (sub.equals("start") || sub.equals("check"))) {
                 options.addAll(arenas.names());

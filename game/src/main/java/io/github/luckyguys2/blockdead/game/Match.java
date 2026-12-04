@@ -210,6 +210,9 @@ final class Match {
     private final ModuleContext ctx;
     private final Settings s;
     private final Arena arena;
+    /** 끝난 뒤 로비 모닥불 위에 띄울 결과. stop() 이 채운다. */
+    final List<Component> results = new ArrayList<>();
+    private int hookCount;
     private final World world;
     private final UUID killer;
     private final String killerName;
@@ -461,6 +464,21 @@ final class Match {
                         + (seconds % 60) + "초", NamedTextColor.WHITE))
                 .append(Component.newline())
                 .append(text(detail.toString().trim(), NamedTextColor.GRAY));
+        boolean survivorsWon = escaped * 2 >= Math.max(1, survivors.size());
+        results.add(text(reason, NamedTextColor.GOLD));
+        for (Survivor v : survivors.values()) {
+            NamedTextColor color = v.state == State.ESCAPED ? NamedTextColor.GREEN
+                    : v.state == State.DEAD ? NamedTextColor.RED : NamedTextColor.GRAY;
+            String label = v.state == State.ESCAPED ? "탈출" : v.state == State.DEAD ? "희생" : "중단";
+            results.add(text(v.name + "  ", NamedTextColor.WHITE).append(text(label, color)));
+        }
+        if (killer != null) {
+            results.add(text(killerName + "  ", NamedTextColor.WHITE)
+                    .append(text("살인마 · 희생 " + dead + "명 · 갈고리 " + hookCount + "회", NamedTextColor.RED)));
+        }
+        results.add(text("발전기 " + doneCount + "/" + required + " · " + (seconds / 60) + "분 " + (seconds % 60) + "초",
+                NamedTextColor.GRAY));
+        ctx.debug("결과: " + (survivorsWon ? "생존자" : "살인마") + " 우세");
         for (UUID id : new ArrayList<>(snapshots.keySet())) {
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
@@ -1515,6 +1533,7 @@ final class Match {
             return;
         }
         v.state = State.HOOKED;
+        hookCount++;
         v.hook = best;
         v.rescue = 0;
         v.stageLeft = s.hookPhase();
@@ -2192,6 +2211,18 @@ final class Match {
 
     private Location hookSpot(int index) {
         return hooks.get(index).clone().add(0.5, 1, 0.5);
+    }
+
+    /** 관전을 시작할 자리: 맵 가운데 위에서 내려다본다. */
+    Location spectateFrom() {
+        Location at = arena.location(Arena.Kind.KILLER);
+        if (at == null) {
+            return null;
+        }
+        Location from = at.clone().add(0, 14, 10);
+        from.setPitch(50f);
+        from.setYaw(180f);
+        return from;
     }
 
     private Player killerPlayer() {
