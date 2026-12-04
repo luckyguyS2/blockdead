@@ -127,7 +127,7 @@ final class Rustyard {
                 boolean inside = x >= 0 && x < W && z >= 0 && z < D;
                 if (!inside) {
                     top = n > 0.55 ? "podzol" : n > 0.35 ? "coarse_dirt" : "grass_block";
-                } else if (n > 0.72) {
+                } else if (n > 0.86) {
                     top = "gravel";
                 } else if (n > 0.6) {
                     top = "coarse_dirt";
@@ -362,6 +362,9 @@ final class Rustyard {
             case CONTAINERS -> containers(b);
             default -> { }
         }
+        if (!kind.loop() && !fixed) {
+            clutter(b, b.between(2, 4));
+        }
         scatter(b, kind == Tile.GRASS ? 0.35 : 0.12);
         findSpots(b, kind);
     }
@@ -403,6 +406,27 @@ final class Rustyard {
             }
         }
         return true;
+    }
+
+    /** 시야를 가리는 작은 소품을 빈 곳에 몇 개 더 놓는다. */
+    private void clutter(Blocks b, int count) {
+        for (int i = 0; i < count; i++) {
+            int x = b.between(1, 14);
+            int z = b.between(1, 14);
+            if (!open(b, x, z, 1)) {
+                continue;
+            }
+            switch (b.random.nextInt(5)) {
+                case 0 -> bush(b, x, z, 1);
+                case 1 -> boulder(b, x, z, 1, 2);
+                case 2 -> tires(b, x, z, b.between(1, 3));
+                case 3 -> {
+                    barrel(b, x, z);
+                    barrel(b, x + 1, z);
+                }
+                default -> deadTree(b, x, z, b.between(4, 7));
+            }
+        }
     }
 
     /** 풀과 덤불을 흩뿌린다. 빈 땅 위에만. */
@@ -1229,7 +1253,7 @@ final class Rustyard {
 
     /** 맵 어디서든 가까운 곳에 갈고리가 있도록 고른다 (욕심쟁이 덮기). */
     private void placeHooks() {
-        int radius = 20;
+        int radius = 24;
         List<int[]> samples = new ArrayList<>();
         for (int x = 2; x < W; x += 4) {
             for (int z = 2; z < D; z += 4) {
@@ -1253,7 +1277,7 @@ final class Rustyard {
             int[] best = null;
             int bestGain = 0;
             for (int[] c : candidates) {
-                if (tooClose(c, chosen, 12)) {
+                if (tooClose(c, chosen, 18)) {
                     continue;
                 }
                 int gain = 0;
@@ -1267,7 +1291,7 @@ final class Rustyard {
                     best = c;
                 }
             }
-            if (best == null || bestGain < 3) {
+            if (best == null || bestGain < 6) {
                 break;
             }
             chosen.add(best);

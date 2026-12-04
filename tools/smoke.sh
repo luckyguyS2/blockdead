@@ -54,9 +54,9 @@ for f in run-first.log run-second.log; do
   tail -n 40 "$f"
   grep -n -i "blockdead\|\[BD\]\|error\|exception\|datapack\|data pack\|안개\|지었\|맵" "$f" | head -150
 done
-grep -q "다 지었습니다" run-first.log || { echo "맵을 짓지 못함 (첫 실행)"; FAIL=1; }
+grep -q "맵 생성 완료" run-first.log || { echo "맵을 짓지 못함 (첫 실행)"; FAIL=1; }
 grep -q "안개 있음" run-second.log || { echo "두 번째 실행에서 안개 바이옴이 없음"; FAIL=1; }
-grep -q "다 지었습니다" run-second.log || { echo "맵을 짓지 못함 (두 번째 실행)"; FAIL=1; }
+grep -q "맵 생성 완료" run-second.log || { echo "맵을 짓지 못함 (두 번째 실행)"; FAIL=1; }
 mkdir -p out
 cp run-*.log out/ 2>/dev/null
 cp plugins/BlockDead/maps/*.png out/ 2>/dev/null
