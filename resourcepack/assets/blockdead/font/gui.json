@@ -1,0 +1,13 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/gui/perk_menu.png",
+   "ascent": 13,
+   "height": 222,
+   "chars": [
+    ""
+   ]
+  }
+ ]
+}

@@ -235,6 +235,8 @@ final class Match {
     private final Arena arena;
     /** 사람마다 고른 퍼크. */
     private final Map<UUID, Set<Perk>> perks = new HashMap<>();
+    /** 고른 순서 (HUD 의 마름모 자리). */
+    private final Map<UUID, List<Perk>> perkOrder = new HashMap<>();
     private int popUntil;
     /** 끝난 뒤 로비 모닥불 위에 띄울 결과. stop() 이 채운다. */
     final List<Component> results = new ArrayList<>();
@@ -322,9 +324,11 @@ final class Match {
         this.killerName = killerPlayer == null ? "없음" : killerPlayer.getName();
         if (killerPlayer != null) {
             perks.put(killerPlayer.getUniqueId(), Perk.loadout(killerPlayer.getUniqueId(), true));
+            perkOrder.put(killerPlayer.getUniqueId(), List.copyOf(Perk.chosen(killerPlayer.getUniqueId(), true)));
         }
         for (Player sp : survivorPlayers) {
             perks.put(sp.getUniqueId(), Perk.loadout(sp.getUniqueId(), false));
+            perkOrder.put(sp.getUniqueId(), List.copyOf(Perk.chosen(sp.getUniqueId(), false)));
         }
         this.cameraKey = new NamespacedKey(ctx.plugin(), "camera");
         this.jumpKey = new NamespacedKey(ctx.plugin(), "hook_jump");
@@ -441,14 +445,15 @@ final class Match {
             hookYaw.add(yaw);
             change(hook, Material.BARRIER);
             change(hook.clone().add(0, -1, 0), Material.BARRIER);
-            hookModels.add(Models.spawn(ctx, hook.clone().add(0.5, 0.5, 0.5), "hook", yaw, 2f));
+            // 아이템 디스플레이는 모델의 앞(-z)을 반대로 그리므로 반 바퀴 돌린다
+            hookModels.add(Models.spawn(ctx, hook.clone().add(0.5, 0.5, 0.5), "hook", (float) (yaw + Math.PI), 2f));
         }
         for (Pallet pallet : pallets) {
             pallet.model = Models.spawn(ctx, pallet.center().add(0, 0.5, 0), "pallet", 0f, 1f);
             Models.pallet(pallet.model, pallet.spanX, false);
         }
         for (Locker locker : lockers) {
-            locker.model = Models.spawn(ctx, locker.block.clone().add(0.5, 0.5, 0.5), "locker", locker.angle, 1.02f);
+            locker.model = Models.spawn(ctx, locker.block.clone().add(0.5, 0.5, 0.5), "locker", (float) (locker.angle + Math.PI), 1.02f);
         }
         org.bukkit.scoreboard.Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
         hookedTeam = main.getTeam("bd_hooked");
@@ -1107,11 +1112,12 @@ final class Match {
                 v.legs.setTransformation(new Transformation(new org.joml.Vector3f(0, (now / 10) % 2 == 0 ? -0.35f : 0f, 0),
                         tr.getLeftRotation(), tr.getScale(), tr.getRightRotation()));
             }
-            if (now - v.lastStruggle > 30) {
-                broadcast(text(v.name + " 님이 버티지 못했습니다", NamedTextColor.DARK_RED));
-                v.hookStage = 3;
-                sacrifice(v, p);
-                return;
+            // 원작처럼 버티기 스킬 체크가 2~4초마다 뜬다. 놓치면 남은 시간이 크게 줄어든다.
+            if (!checks.containsKey(v.id) && now >= v.lastStruggle) {
+                int zone = ThreadLocalRandom.current().nextInt(8, 20);
+                checks.put(v.id, new SkillCheck("struggle", now + 8, zone, CELLS));
+                p.playSound(p, "blockdead:skill.warn", SoundCategory.PLAYERS, 1f, 1f);
+                v.lastStruggle = now + 8 + CELLS + ThreadLocalRandom.current().nextInt(40, 80);
             }
         }
         v.stageLeft -= DT;
@@ -1133,9 +1139,7 @@ final class Match {
             return;
         }
         if (v.hookStage >= 2) {
-            v.lastStruggle = now;
-            p.playSound(p, Sound.ENTITY_PLAYER_BREATH, SoundCategory.PLAYERS, 0.6f, 0.8f);
-            return;
+            return; // 2단계는 스킬 체크로 버틴다 (스페이스는 스킬 체크 판정에 쓰인다)
         }
         if (now < v.nextTry) {
             return;
@@ -1232,7 +1236,8 @@ final class Match {
         for (Map.Entry<UUID, SkillCheck> entry : new ArrayList<>(checks.entrySet())) {
             Player p = Bukkit.getPlayer(entry.getKey());
             SkillCheck c = entry.getValue();
-            if (p == null || (!c.key().equals("ds") && !c.key().equals(active(holds.get(entry.getKey()), now)))) {
+            boolean free = c.key().equals("ds") || c.key().equals("struggle");
+            if (p == null || (!free && !c.key().equals(active(holds.get(entry.getKey()), now)))) {
                 // 손을 뗐으면 조용히 취소한다 (원작도 진행도는 그대로 남는다).
                 checks.remove(entry.getKey());
                 if (p != null) {
@@ -1288,6 +1293,25 @@ final class Match {
         p.clearTitle();
         if (c.key().equals("ds")) {
             decisive(p, grade);
+            return;
+        }
+        if (c.key().equals("struggle")) {
+            Survivor v = survivors.get(id);
+            if (v == null || v.state != State.HOOKED || v.sacrificeAt > 0) {
+                return;
+            }
+            if (grade >= 1) {
+                p.playSound(p, "blockdead:skill." + (grade == 2 ? "great" : "good"), SoundCategory.PLAYERS, 1f, 1f);
+                notice(p, text(grade == 2 ? "대성공!" : "버팀", grade == 2 ? NamedTextColor.GOLD : NamedTextColor.WHITE));
+            } else {
+                v.stageLeft -= s.hookPhase() * 0.25;
+                p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, 1f, 0.7f);
+                notice(p, text("놓쳤습니다! 남은 시간이 줄었습니다", NamedTextColor.RED));
+                if (v.stageLeft <= 0) {
+                    v.hookStage = 3;
+                    sacrifice(v, p);
+                }
+            }
             return;
         }
         boolean gen = c.key().startsWith("gen:");
@@ -2150,12 +2174,12 @@ final class Match {
     private void enterStruggle(Survivor v, Player p) {
         v.hookStage = 2;
         v.stageLeft = s.hookPhase();
-        v.lastStruggle = now();
+        v.lastStruggle = now() + 30;
         Location above = hookSpot(v.hook).add(0, 3.2, 0);
-        v.legs = Models.spawn(ctx, above, "entity_legs", hookYaw.get(v.hook), 1.6f);
+        v.legs = Models.spawn(ctx, above, "entity_legs", (float) (hookYaw.get(v.hook) + Math.PI), 1.6f);
         sound(above, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.8f, 0.6f);
         sound(above, Sound.ENTITY_WARDEN_SONIC_CHARGE, 1f, 0.5f);
-        p.showTitle(Title.title(text("버티세요", NamedTextColor.RED), text("스페이스를 계속 누르세요", NamedTextColor.GRAY),
+        p.showTitle(Title.title(text("버티세요", NamedTextColor.RED), text("스킬 체크를 놓치지 마세요", NamedTextColor.GRAY),
                 Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
     }
 
@@ -2163,7 +2187,7 @@ final class Match {
     private void sacrifice(Survivor v, Player p) {
         v.sacrificeAt = now();
         if (v.legs == null || !v.legs.isValid()) {
-            v.legs = Models.spawn(ctx, hookSpot(v.hook).add(0, 3.2, 0), "entity_legs", hookYaw.get(v.hook), 1.6f);
+            v.legs = Models.spawn(ctx, hookSpot(v.hook).add(0, 3.2, 0), "entity_legs", (float) (hookYaw.get(v.hook) + Math.PI), 1.6f);
         }
         unglow(p);
         sound(p.getLocation(), Sound.ENTITY_WARDEN_ROAR, 1.2f, 0.6f);
@@ -3018,9 +3042,34 @@ final class Match {
                 Survivor v = survivors.get(id);
                 bar = v == null || !v.state.alive() ? null : activity(v, now);
             }
-            Component board = Hud.board(boardRows, gensLeft, powered, hudLeft.getOrDefault(id, Hud.DEFAULT_LEFT));
+            int side = hudLeft.getOrDefault(id, Hud.DEFAULT_LEFT);
+            Component board = Component.text()
+                    .append(Hud.board(boardRows, gensLeft, powered, side))
+                    .append(perkHud(id, now, side))
+                    .build();
             p.sendActionBar(bar == null ? board : Component.text().append(board).append(bar).build());
         }
+    }
+
+    /** 오른쪽 아래 퍼크 마름모. 쿨타임 중이면 어둡게, 지금 쓸 수 있거나 켜져 있으면 노랗게. */
+    private Component perkHud(UUID id, int now, int side) {
+        List<Perk> list = perkOrder.getOrDefault(id, List.of());
+        Survivor v = survivors.get(id);
+        List<net.kyori.adventure.text.format.TextColor> colors = new ArrayList<>();
+        for (Perk perk : list) {
+            net.kyori.adventure.text.format.TextColor color = NamedTextColor.WHITE;
+            if (v != null && perk == Perk.SPRINT_BURST && now < v.exhaustedUntil) {
+                color = NamedTextColor.DARK_GRAY;
+            } else if (v != null && perk == Perk.DECISIVE_STRIKE) {
+                color = v.dsUsed ? NamedTextColor.DARK_GRAY : now < v.dsUntil ? NamedTextColor.YELLOW : NamedTextColor.WHITE;
+            } else if (perk == Perk.POP && now < popUntil) {
+                color = NamedTextColor.YELLOW;
+            } else if (v != null && perk == Perk.SELF_CARE && v.state == State.INJURED) {
+                color = NamedTextColor.YELLOW;
+            }
+            colors.add(color);
+        }
+        return Hud.perks(list, colors, side);
     }
 
     /** 짧은 알림은 화면 가운데 아래(부제목)에 잠깐 띄운다. 액션바는 HUD 가 쓰고 있다. */

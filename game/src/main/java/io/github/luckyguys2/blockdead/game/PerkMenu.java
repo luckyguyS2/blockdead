@@ -26,7 +26,7 @@ import static net.kyori.adventure.text.Component.text;
  */
 final class PerkMenu implements InventoryHolder {
 
-    private static final int[] CHOSEN_ROW = {2, 3, 4, 5};
+    private static final int[] CHOSEN_ROW = {2, 4, 6, 8};
     private static final int LIST_ROW = 9;
     private static final int KILLER_OFFSET = 27;
 
@@ -35,7 +35,14 @@ final class PerkMenu implements InventoryHolder {
 
     PerkMenu(Player player) {
         this.player = player;
-        this.inventory = Bukkit.createInventory(this, 54, text("퍼크 고르기", NamedTextColor.DARK_RED));
+        // 리소스팩의 배경 그림(blockdead:gui)을 제목 글자 자리에 그려 상자 화면 전체를 덮는다
+        Component title = Component.text()
+                .append(Hud.space(-8))
+                .append(text("\uf100", NamedTextColor.WHITE).font(net.kyori.adventure.key.Key.key("blockdead", "gui")))
+                .append(Hud.space(-177 + 8))
+                .append(text("준비", NamedTextColor.GRAY))
+                .build();
+        this.inventory = Bukkit.createInventory(this, 54, title);
         draw();
     }
 
@@ -89,12 +96,15 @@ final class PerkMenu implements InventoryHolder {
 
     private static ItemStack empty() {
         ItemStack stack = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+        stack.setData(DataComponentTypes.ITEM_MODEL, net.kyori.adventure.key.Key.key("blockdead", "perk_empty"));
         stack.setData(DataComponentTypes.ITEM_NAME, text("빈 칸", NamedTextColor.DARK_GRAY));
         return stack;
     }
 
     private static ItemStack icon(Perk perk, boolean chosen, boolean inSlot) {
         ItemStack stack = new ItemStack(perk.icon);
+        stack.setData(DataComponentTypes.ITEM_MODEL,
+                net.kyori.adventure.key.Key.key("blockdead", "perk_" + perk.name().toLowerCase(java.util.Locale.ROOT)));
         stack.setData(DataComponentTypes.ITEM_NAME, text(perk.name, perk.killer ? NamedTextColor.RED : NamedTextColor.GREEN));
         List<Component> lore = new ArrayList<>();
         lore.add(plain(perk.original, NamedTextColor.DARK_GRAY));
