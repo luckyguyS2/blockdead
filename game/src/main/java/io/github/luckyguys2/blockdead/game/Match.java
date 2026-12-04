@@ -920,6 +920,22 @@ final class Match {
     }
 
     private void dropPallet(Player p, Pallet pallet) {
+        // 통로 안에 서 있는 사람은 바깥으로 밀어 내 판자(보이지 않는 벽)에 끼지 않게 한다.
+        for (UUID id : snapshots.keySet()) {
+            Player inside = Bukkit.getPlayer(id);
+            if (inside != null && inside.getWorld().equals(world)
+                    && flat(inside.getLocation(), pallet.center()) < 0.75 * 0.75
+                    && Math.abs(inside.getLocation().getY() - pallet.gap.getY()) < 1.5) {
+                double side = Math.signum(inside.getLocation().toVector()
+                        .subtract(pallet.center().toVector()).dot(pallet.travel()));
+                Location out = pallet.center().add(pallet.travel().multiply(side == 0 ? 1 : side * 1.1));
+                out.setY(inside.getLocation().getY());
+                out.setYaw(inside.getLocation().getYaw());
+                out.setPitch(inside.getLocation().getPitch());
+                moves.remove(id);
+                inside.teleport(out);
+            }
+        }
         pallet.down = true;
         change(pallet.gap, Material.BARRIER);
         change(pallet.gap.clone().add(0, 1, 0), Material.BARRIER);
