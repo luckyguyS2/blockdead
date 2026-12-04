@@ -1308,7 +1308,8 @@ final class Match {
                     p.playSound(around(p, 8, 22), "blockdead:amb.creak", SoundCategory.AMBIENT, 0.9f,
                             (float) r.nextDouble(0.8, 1.2));
                 } else if (roll < 0.08) {
-                    p.playSound(p, "blockdead:amb.wind", SoundCategory.AMBIENT, 0.5f, (float) r.nextDouble(0.85, 1.1));
+                    p.playSound(around(p, 18, 30), "blockdead:amb.crow", SoundCategory.AMBIENT, 0.6f,
+                            (float) r.nextDouble(0.9, 1.1));
                 }
             }
         }
