@@ -114,7 +114,9 @@ final class Match {
         int protectedUntil;
         /** 희생 연출이 시작된 틱. 0 이면 아님. */
         int sacrificeAt;
-        ItemDisplay legs;
+        EntityLegs legs;
+        /** 다리가 내려오기 시작한 틱. */
+        int legsAt;
         /** 엉성한 도살자에 맞음: 다 나을 때까지 치료가 느리다. */
         boolean mangled;
         /** 결정적인 일격을 쓸 수 있는 마지막 틱, 썼는지. */
@@ -1064,33 +1066,15 @@ final class Match {
         int now = now();
         Location spot = hookSpot(v.hook);
         if (v.sacrificeAt > 0) {
-            // 끌려 올라가 사라진다
-            int t = now - v.sacrificeAt;
-            Location up = spot.clone().add(0, t * 0.12, 0);
-            p.teleport(up);
-            world.spawnParticle(Particle.DUST, up.clone().add(0, 1, 0), 12, 0.3, 0.6, 0.3, 0,
-                    new Particle.DustOptions(Color.fromRGB(10, 8, 10), 2f));
-            if (v.legs != null && v.legs.isValid() && t % 4 == 0) {
-                v.legs.setInterpolationDelay(0);
-                v.legs.setInterpolationDuration(4);
-                Transformation tr = v.legs.getTransformation();
-                v.legs.setTransformation(new Transformation(new org.joml.Vector3f(0, -0.4f + (t % 8 == 0 ? 0 : 0.3f), 0),
-                        tr.getLeftRotation(), tr.getScale(), tr.getRightRotation()));
-            }
-            if (t >= 40) {
-                int hook = v.hook;
-                removeLegs(v);
-                brokenHooks.add(hook);
-                Models.set(hookModels.get(hook), "hook_broken");
-                sound(hooks.get(hook), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 0.6f);
-                v.sacrificeAt = 0;
-                v.hook = -1;
-                die(v, "희생");
-            }
+            tickSacrifice(v, p, spot, now - v.sacrificeAt);
             return;
         }
-        if (p.getLocation().distanceSquared(spot) > 0.09) {
+        // 원작처럼 매달린 사람은 바깥쪽만 볼 수 있다 (뒤로 돌면 갈고리 기둥이 화면을 가린다)
+        float look = p.getLocation().getYaw();
+        float turn = wrap(look - spot.getYaw());
+        if (p.getLocation().distanceSquared(spot) > 0.09 || Math.abs(turn) > 75f) {
             spot.setPitch(p.getLocation().getPitch());
+            spot.setYaw(spot.getYaw() + Math.max(-70f, Math.min(70f, turn)));
             p.teleport(spot);
         }
         Set<Player> rescuers = new LinkedHashSet<>(holders("player:" + v.id, v.id));
@@ -1104,13 +1088,23 @@ final class Match {
         }
         v.rescue = 0;
         if (v.hookStage >= 2) {
-            // 엔티티 다리가 위에서 찌를 듯 움직인다
-            if (v.legs != null && v.legs.isValid() && now % 10 == 0) {
-                Transformation tr = v.legs.getTransformation();
-                v.legs.setInterpolationDelay(0);
-                v.legs.setInterpolationDuration(10);
-                v.legs.setTransformation(new Transformation(new org.joml.Vector3f(0, (now / 10) % 2 == 0 ? -0.35f : 0f, 0),
-                        tr.getLeftRotation(), tr.getScale(), tr.getRightRotation()));
+            // 엔티티 다리: 내려와서 가슴 앞에서 꿈틀대며 찌를 틈을 노린다
+            if (v.legs != null && v.legs.valid() && now % 4 == 0) {
+                int since = now - v.legsAt;
+                float down = Math.max(0f, 1f - since / 30f);
+                float danger = 1f - (float) Math.max(0, Math.min(1, v.stageLeft / s.hookPhase()));
+                for (int i = 0; i < v.legs.count(); i++) {
+                    float sway = (float) Math.sin(now * 0.21 + v.legs.phase(i)) * 0.22f;
+                    float reach = 1.35f - danger * 0.45f + sway + down * 2.4f;
+                    v.legs.place(i, reach, 0.18f, 4);
+                }
+                if (now % 20 == 0) {
+                    world.spawnParticle(Particle.SMOKE, v.legs.base(ThreadLocalRandom.current().nextInt(v.legs.count())),
+                            6, 0.3, 0.3, 0.3, 0.01);
+                }
+                if (now % 60 == 0) {
+                    sound(spot, Sound.ENTITY_SPIDER_AMBIENT, 0.9f, 0.5f);
+                }
             }
             // 원작처럼 버티기 스킬 체크가 2~4초마다 뜬다. 놓치면 남은 시간이 크게 줄어든다.
             if (!checks.containsKey(v.id) && now >= v.lastStruggle) {
@@ -1985,7 +1979,8 @@ final class Match {
         if (lungeLeft == 0) {
             // 빗나감: 원작처럼 잠깐 느려지고 바로 다시 휘두를 수 없다
             killerReady = now + 30;
-            k.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 1, false, false));
+            k.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 3, false, false));
+            sound(k.getLocation(), Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 1f, 0.6f);
         }
     }
 
@@ -2175,20 +2170,100 @@ final class Match {
         v.hookStage = 2;
         v.stageLeft = s.hookPhase();
         v.lastStruggle = now() + 30;
-        Location above = hookSpot(v.hook).add(0, 3.2, 0);
-        v.legs = Models.spawn(ctx, above, "entity_legs", (float) (hookYaw.get(v.hook) + Math.PI), 1.6f);
+        Location spot = hookSpot(v.hook);
+        Location above = spot.clone().add(0, 3.2, 0);
+        removeLegs(v);
+        v.legs = new EntityLegs(ctx, spot.clone().add(0, 1.25, 0), spot.getYaw());
+        v.legsAt = now();
         sound(above, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.8f, 0.6f);
         sound(above, Sound.ENTITY_WARDEN_SONIC_CHARGE, 1f, 0.5f);
         p.showTitle(Title.title(text("버티세요", NamedTextColor.RED), text("스킬 체크를 놓치지 마세요", NamedTextColor.GRAY),
                 Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
     }
 
+    /**
+     * 희생 연출 (원작처럼): 다리가 뒤로 젖혀졌다가 정면 다리가 가슴을 꿰뚫고, 나머지도 몸을 찌른다.
+     * 몸이 떨리다가 다리가 어둠 속으로 끌고 들어가며 사라진다. 사람은 떠오르지 않는다.
+     */
+    private void tickSacrifice(Survivor v, Player p, Location spot, int t) {
+        Location chest = spot.clone().add(0, 1.25, 0);
+        EntityLegs legs = v.legs;
+        if (legs != null && legs.valid()) {
+            if (t == 0) {
+                for (int i = 0; i < legs.count(); i++) {
+                    legs.place(i, 2.1f, 0.1f, 10);
+                }
+            } else if (t == 12) {
+                legs.place(0, -0.55f, 0, 2);
+                sound(chest, Sound.ITEM_TRIDENT_HIT, 1.6f, 0.5f);
+                sound(chest, Sound.ENTITY_PLAYER_HURT, 1.6f, 0.6f);
+            } else if (t == 15 || t == 17 || t == 19) {
+                int i = (t - 13) / 2;
+                legs.place(i, -0.3f, 0, 2);
+                sound(chest, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.2f, 0.5f);
+            } else if (t > 19 && t < 44 && t % 3 == 0) {
+                for (int i = 0; i < legs.count(); i++) {
+                    legs.place(i, i == 0 ? -0.55f : -0.3f, 0.08f, 3);
+                }
+            } else if (t == 44) {
+                for (int i = 0; i < legs.count(); i++) {
+                    legs.place(i, 4.5f, 0, 6);
+                }
+                sound(chest, Sound.ENTITY_WARDEN_DIG, 1.5f, 0.7f);
+            }
+        }
+        if (t >= 12 && t < 44) {
+            // 꿰뚫린 채 떨린다
+            Location shake = spot.clone().add((Math.random() - 0.5) * 0.06, 0, (Math.random() - 0.5) * 0.06);
+            shake.setPitch(p.getLocation().getPitch());
+            shake.setYaw(p.getLocation().getYaw());
+            p.teleport(shake);
+            if (t % 2 == 0) {
+                world.spawnParticle(Particle.BLOCK, chest, 6, 0.15, 0.2, 0.15, 0, Material.REDSTONE_BLOCK.createBlockData());
+            }
+        }
+        if (t == 12) {
+            world.spawnParticle(Particle.BLOCK, chest, 40, 0.2, 0.3, 0.2, 0, Material.REDSTONE_BLOCK.createBlockData());
+            p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 60, 0, false, false));
+        }
+        if (t >= 40) {
+            world.spawnParticle(Particle.LARGE_SMOKE, chest, 10, 0.3, 0.6, 0.3, 0.02);
+        }
+        if (t == 44) {
+            p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 40, 0, false, false));
+            world.spawnParticle(Particle.SQUID_INK, chest, 40, 0.3, 0.7, 0.3, 0.05);
+        }
+        if (t >= 50) {
+            int hook = v.hook;
+            removeLegs(v);
+            brokenHooks.add(hook);
+            Models.set(hookModels.get(hook), "hook_broken");
+            sound(hooks.get(hook), Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.5f, 0.6f);
+            v.sacrificeAt = 0;
+            v.hook = -1;
+            die(v, "희생");
+        }
+    }
+
+    private static float wrap(float degrees) {
+        float d = degrees % 360f;
+        if (d > 180f) {
+            d -= 360f;
+        } else if (d < -180f) {
+            d += 360f;
+        }
+        return d;
+    }
+
     /** 3단계: 엔티티가 끌고 간다. 갈고리는 부서진다. */
     private void sacrifice(Survivor v, Player p) {
         v.sacrificeAt = now();
-        if (v.legs == null || !v.legs.isValid()) {
-            v.legs = Models.spawn(ctx, hookSpot(v.hook).add(0, 3.2, 0), "entity_legs", (float) (hookYaw.get(v.hook) + Math.PI), 1.6f);
+        if (v.legs == null || !v.legs.valid()) {
+            Location spot = hookSpot(v.hook);
+            v.legs = new EntityLegs(ctx, spot.clone().add(0, 1.25, 0), spot.getYaw());
+            v.legsAt = now();
         }
+        p.setVelocity(new Vector());
         unglow(p);
         sound(p.getLocation(), Sound.ENTITY_WARDEN_ROAR, 1.2f, 0.6f);
         sound(p.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 1f, 0.5f);
@@ -2277,6 +2352,8 @@ final class Match {
     private static final int SAW_RUN_EVERY = 25; // 돌진 소리(1.4초)를 다시 트는 간격: 앞뒤가 겹쳐 이어진다
     private static final double SAW_SPEED = 0.62; // 틱당 칸 (생존자 달리기의 약 2.3배)
     private static final double SAW_TURN = Math.toRadians(3.5);
+    /** 돌진을 시작하고 이 틱 동안은 거의 마음대로 꺾인다. */
+    private static final int SAW_FREE_TURN = 8;
 
     private enum Saw { IDLE, REV, SPRINT, RECOVER, BUMP }
 
@@ -2497,7 +2574,9 @@ final class Match {
             double current = Math.atan2(sawDir.getZ(), sawDir.getX());
             double wanted = Math.atan2(look.getZ(), look.getX());
             double diff = Math.atan2(Math.sin(wanted - current), Math.cos(wanted - current));
-            double turned = current + Math.max(-SAW_TURN, Math.min(SAW_TURN, diff));
+            // 돌진 직후 잠깐은 원하는 쪽으로 확 꺾을 수 있다
+            double limit = sawTicks <= SAW_FREE_TURN ? Math.toRadians(30) : SAW_TURN;
+            double turned = current + Math.max(-limit, Math.min(limit, diff));
             sawDir = new Vector(Math.cos(turned), 0, Math.sin(turned));
         }
         Vector v = sawDir.clone().multiply(SAW_SPEED);
@@ -3051,25 +3130,39 @@ final class Match {
         }
     }
 
-    /** 오른쪽 아래 퍼크 마름모. 쿨타임 중이면 어둡게, 지금 쓸 수 있거나 켜져 있으면 노랗게. */
+    /**
+     * 오른쪽 아래 퍼크 마름모. 원작처럼 쿨타임은 빨간 빛이 아래에서 차오르고(다 차면 다시 씀),
+     * 켜져 있는 효과는 남은 시간만큼 빨갛게 채워졌다가 줄어든다. 다 쓴 퍼크는 어둡게.
+     */
     private Component perkHud(UUID id, int now, int side) {
         List<Perk> list = perkOrder.getOrDefault(id, List.of());
         Survivor v = survivors.get(id);
         List<net.kyori.adventure.text.format.TextColor> colors = new ArrayList<>();
+        List<Float> fills = new ArrayList<>();
         for (Perk perk : list) {
             net.kyori.adventure.text.format.TextColor color = NamedTextColor.WHITE;
+            float fill = -1f;
             if (v != null && perk == Perk.SPRINT_BURST && now < v.exhaustedUntil) {
-                color = NamedTextColor.DARK_GRAY;
+                // 탈진 40초 (+달리는 3초): 빨간 빛이 차오른다
+                int total = 60 + 20 * 40;
+                fill = 1f - (v.exhaustedUntil - now) / (float) total;
             } else if (v != null && perk == Perk.DECISIVE_STRIKE) {
-                color = v.dsUsed ? NamedTextColor.DARK_GRAY : now < v.dsUntil ? NamedTextColor.YELLOW : NamedTextColor.WHITE;
+                if (v.dsUsed) {
+                    color = NamedTextColor.DARK_GRAY;
+                } else if (now < v.dsUntil) {
+                    color = NamedTextColor.YELLOW;
+                    fill = (v.dsUntil - now) / (20f * 60);
+                }
             } else if (perk == Perk.POP && now < popUntil) {
                 color = NamedTextColor.YELLOW;
+                fill = (popUntil - now) / (20f * 45);
             } else if (v != null && perk == Perk.SELF_CARE && v.state == State.INJURED) {
                 color = NamedTextColor.YELLOW;
             }
             colors.add(color);
+            fills.add(fill);
         }
-        return Hud.perks(list, colors, side);
+        return Hud.perks(list, colors, fills, side);
     }
 
     /** 짧은 알림은 화면 가운데 아래(부제목)에 잠깐 띄운다. 액션바는 HUD 가 쓰고 있다. */
@@ -3493,7 +3586,7 @@ final class Match {
     /** 갈고리 앞, 땅에서 무릎 높이쯤 떠서 어깨에 갈고리가 걸리는 자리. 몸은 바깥을 본다. */
     private Location hookSpot(int index) {
         float a = hookYaw.get(index);
-        Location at = hooks.get(index).clone().add(0.5 - Math.sin(a) * 1.05, -0.65, 0.5 - Math.cos(a) * 1.05);
+        Location at = hooks.get(index).clone().add(0.5 - Math.sin(a) * 1.4, -0.72, 0.5 - Math.cos(a) * 1.4);
         at.setYaw((float) Math.toDegrees(Math.PI - a));
         at.setPitch(10f);
         return at;

@@ -56,6 +56,10 @@ def textures():
         x = rng.integers(0, 16)
         leg[:, x] = (120, 10, 12)
     save("entity_leg", leg)
+    # 가시: 누런 뼈색, 끝으로 갈수록 검게
+    spike = np.zeros((16, 16, 3)) + (150, 135, 110) + rng.normal(0, 10, (16, 16, 1))
+    spike *= np.linspace(1.0, 0.45, 16)[:, None, None]
+    save("entity_spike", spike)
 
 
 def box(a, b, tex, rot=None):
@@ -108,18 +112,30 @@ def hook_parts(broken=False):
     return parts
 
 
-def entity_legs():
-    """엔티티 다리 세 개: 위에서 내려와 끝이 생존자 쪽을 향한다. 1단위 = 2블록 규칙은 같다."""
-    parts = []
-    for angle, (x, z) in ((45, (0, 2)), (-45, (14, 2)), (0, (7, -6))):
-        axis = "z" if angle else "x"
-        a = angle if angle else 45
-        parts.append(box([x, 18, z], [x + 2, 31, z + 2], "leg", {"origin": [x + 1, 24, z + 1], "axis": axis, "angle": a}))
-        parts.append(box([x + 0.4, 13, z + 0.4], [x + 1.6, 18, z + 1.6], "leg",
-                         {"origin": [x + 1, 24, z + 1], "axis": axis, "angle": a}))
-        parts.append(box([x + 0.7, 10, z + 0.7], [x + 1.3, 13, z + 1.3], "blood",
-                         {"origin": [x + 1, 24, z + 1], "axis": axis, "angle": a}))
-    return parts
+def entity_parts():
+    """엔티티 다리 마디와 발톱. 게임에서 마디마다 따로 띄워 관절을 움직인다.
+    둘 다 y 0~16 이 마디 길이 한 칸, 가운데(8,8,8)가 회전 중심. 게임에서 (굵기, 길이, 굵기)로 늘린다."""
+    seg = [
+        box([4, 0, 4], [12, 16, 12], "leg"),
+        box([3, 0, 3], [13, 3, 13], "leg"),          # 관절 마디
+        box([3.5, 13, 3.5], [12.5, 16, 12.5], "leg"),
+        box([7, 4, 12], [9, 6, 15.5], "spike"),       # 등 가시
+        box([7, 9, 12], [9, 10.5, 14.5], "spike"),
+        box([12, 6, 7], [15, 7.5, 9], "spike"),
+        box([1, 10, 7], [4, 11.5, 9], "spike"),
+        box([3.9, 2, 6], [4, 14, 7], "blood"),        # 붉은 핏줄
+        box([12, 3, 9], [12.1, 12, 10], "blood"),
+    ]
+    claw = [
+        box([4.5, 0, 4.5], [11.5, 5, 11.5], "leg"),
+        box([5.5, 5, 5.5], [10.5, 9, 10.5], "leg"),
+        box([6.5, 9, 6.5], [9.5, 12.5, 9.5], "spike"),
+        box([7.2, 12.5, 7.2], [8.8, 15, 8.8], "blood"),
+        box([7.6, 15, 7.6], [8.4, 16, 8.4], "blood"),
+        box([10.5, 6, 7.2], [13, 7.5, 8.8], "spike"),  # 갈고리 가시
+        box([3, 3, 7.2], [4.5, 4.5, 8.8], "spike"),
+    ]
+    return seg, claw
 
 
 def write(name, parts, textures_used):
@@ -136,7 +152,10 @@ if __name__ == "__main__":
            "plank": "hook_plank", "blood": "hook_blood"}
     write("hook", hook_parts(), tex)
     write("hook_broken", hook_parts(broken=True), tex)
-    write("entity_legs", entity_legs(), {"leg": "entity_leg", "blood": "hook_blood"})
+    seg, claw = entity_parts()
+    ent = {"leg": "entity_leg", "spike": "entity_spike", "blood": "hook_blood"}
+    write("entity_seg", seg, ent)
+    write("entity_claw", claw, ent)
     print("ok")
 
 

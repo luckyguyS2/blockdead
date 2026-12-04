@@ -163,20 +163,43 @@ def icon(name):
 
 
 # ------------------------------------------------------------------ HUD 글꼴
-HUD_SIZE = 30
+HUD_SIZE = 40  # 화면에 그려지는 크기 (글꼴 단위)
+HUD_PIXELS = 128  # 그림 해상도
 # 마름모 4개 배치: 위, 왼쪽, 오른쪽, 아래 (원작과 같은 모양). up = 액션바 줄에서 위로 올라간 높이
-LEVELS = {"top": 34, "mid": 18, "bottom": 2}
+LEVELS = {"top": 26, "mid": 5, "bottom": -16}  # ascent
 PERK_BASE = 0xE600
 
 
-def padded(img, up):
-    """ascent 는 height 보다 클 수 없어 아래에 투명 여백을 붙여 올린다."""
-    height = HUD_SIZE + max(0, up)
-    small = img.resize((HUD_SIZE, HUD_SIZE), Image.LANCZOS)
-    small.putpixel((HUD_SIZE - 1, 0), (255, 255, 255, 1))
-    canvas = Image.new("RGBA", (HUD_SIZE, height), (0, 0, 0, 0))
-    canvas.alpha_composite(small, (0, 0))
-    return canvas, height, up + 7
+def padded(img, ascent):
+    """높은 해상도 그림을 height 크기로 줄여 그린다 (글꼴은 그림 픽셀 수와 상관없이 height 로 맞춘다)."""
+    big = img.resize((HUD_PIXELS, HUD_PIXELS), Image.LANCZOS)
+    big.putpixel((HUD_PIXELS - 1, 0), (255, 255, 255, 1))
+    return big, HUD_SIZE, ascent
+
+
+FILL_STEPS = 10
+
+
+def fill_overlay(f):
+    """마름모 안쪽을 아래에서 f 만큼 반투명 빨강으로 채우고, 차오른 선을 밝게 긋는다."""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    if f <= 0:
+        return img
+    mask = Image.new("L", (S, S), 0)
+    c = S / 2
+    ImageDraw.Draw(mask).polygon([(c, 9), (S - 9, c), (c, S - 9), (9, c)], fill=255)
+    top = int(round(S - 9 - (S - 18) * f))
+    red = Image.new("RGBA", (S, S), (190, 20, 20, 150))
+    cut = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(cut).rectangle([0, top, S, S], fill=255)
+    from PIL import ImageChops
+    img.paste(red, (0, 0), ImageChops.multiply(mask, cut))
+    if f < 1:
+        line = Image.new("RGBA", (S, S), (255, 90, 70, 230))
+        band = Image.new("L", (S, S), 0)
+        ImageDraw.Draw(band).rectangle([0, top, S, top + 3], fill=255)
+        img.paste(line, (0, 0), ImageChops.multiply(mask, band))
+    return img
 
 
 # ------------------------------------------------------------------ 고르기 화면 배경 (큰 상자 176x222)
@@ -233,7 +256,7 @@ if __name__ == "__main__":
     providers = []
     for i, name in enumerate(ORDER):
         big = icon(name)
-        big.resize((64, 64), Image.LANCZOS).save(tex / f"{name}.png")
+        big.resize((128, 128), Image.LANCZOS).save(tex / f"{name}.png")
         write(ROOT / "models" / "item" / f"perk_{name}.json",
               {"parent": "minecraft:item/generated", "textures": {"layer0": f"blockdead:item/perk/{name}"}})
         write(ROOT / "items" / f"perk_{name}.json",
@@ -245,16 +268,29 @@ if __name__ == "__main__":
             img.save(path)
             providers.append({"type": "bitmap", "file": f"blockdead:font/perk/{level}/{name}.png",
                               "ascent": min(ascent, height), "height": height, "chars": [chr(PERK_BASE + r * 32 + i)]})
+    # 쿨타임 덮개: 원작처럼 빨간 빛이 아래에서 위로 차오른다. 11단계 (0%~100%), 글자 = 기준 + 17 + 단계
+    for step in range(FILL_STEPS + 1):
+        over = fill_overlay(step / FILL_STEPS)
+        for r, (level, up) in enumerate(LEVELS.items()):
+            img, height, ascent = padded(over, up)
+            path = ROOT / "textures" / "font" / "perk" / level / f"fill_{step}.png"
+            img.save(path)
+            providers.append({"type": "bitmap", "file": f"blockdead:font/perk/{level}/fill_{step}.png",
+                              "ascent": min(ascent, height), "height": height,
+                              "chars": [chr(PERK_BASE + r * 32 + 17 + step)]})
     write(ROOT / "font" / "perk.json", {"providers": providers})
+    preview = icon("sprint_burst")
+    preview.alpha_composite(fill_overlay(0.6))
+    preview.save("/tmp/perk_fill.png")
     bg = menu_background()
     (ROOT / "textures" / "font" / "gui").mkdir(parents=True, exist_ok=True)
     bg.save(ROOT / "textures" / "font" / "gui" / "perk_menu.png")
     write(ROOT / "font" / "gui.json", {"providers": [
         {"type": "bitmap", "file": "blockdead:font/gui/perk_menu.png", "ascent": 13, "height": 222, "chars": [""]}]})
     # 확인용 모음
-    sheet = Image.new("RGBA", (64 * 9, 64 * 2), (40, 40, 40, 255))
+    sheet = Image.new("RGBA", (128 * 9, 128 * 2), (40, 40, 40, 255))
     for i, name in enumerate(ORDER):
-        sheet.alpha_composite(Image.open(tex / f"{name}.png"), ((i % 9) * 64, (i // 9) * 64))
+        sheet.alpha_composite(Image.open(tex / f"{name}.png"), ((i % 9) * 128, (i // 9) * 128))
     sheet.save("/tmp/perk_sheet.png")
     bg.resize((352, 444), Image.NEAREST).save("/tmp/perk_menu.png")
     print("ok", len(ORDER))

@@ -51,22 +51,30 @@ final class Hud {
     }
 
     private static final Key PERK = Key.key("blockdead", "perk");
-    private static final int PERK_SIZE = 30;
+    private static final int PERK_SIZE = 40;
 
     /**
      * 오른쪽 아래 퍼크 마름모 4개 (원작처럼 위, 왼쪽, 오른쪽, 아래). right: 화면 가운데에서 오른쪽 거리. 폭 0.
-     * perks 의 순서대로 1~4번 자리. 비면 빈 마름모. colors 는 같은 순서로 (쿨타임은 어둡게, 켜짐은 노랗게).
+     * perks 의 순서대로 1~4번 자리. 비면 빈 마름모. colors 는 같은 순서로 (다 쓴 것은 어둡게, 켜짐은 노랗게).
+     * fills 는 0~1 이면 원작처럼 빨간 빛이 아래에서 그만큼 차오른다 (쿨타임, 남은 효과 시간). 음수면 없음.
      */
-    static Component perks(List<Perk> perks, List<TextColor> colors, int right) {
+    static Component perks(List<Perk> perks, List<TextColor> colors, List<Float> fills, int right) {
         TextComponent.Builder b = Component.text();
-        int cx = right - 40;
-        int[][] places = {{cx - PERK_SIZE / 2, 0}, {cx - PERK_SIZE - 1, 1}, {cx + 1, 1}, {cx - PERK_SIZE / 2, 2}};
+        int cx = right - 48;
+        int half = PERK_SIZE / 2;
+        int[][] places = {{cx - half, 0}, {cx - PERK_SIZE - 1, 1}, {cx + 1, 1}, {cx - half, 2}};
         for (int i = 0; i < 4; i++) {
             int index = i < perks.size() ? perks.get(i).ordinal() : 16;
             TextColor color = i < colors.size() ? colors.get(i) : NamedTextColor.WHITE;
-            Component glyph = Component.text(String.valueOf((char) (0xE600 + places[i][1] * 32 + index)))
-                    .font(PERK).color(color);
-            draw(b, places[i][0], glyph, PERK_SIZE + 1);
+            int base = 0xE600 + places[i][1] * 32;
+            draw(b, places[i][0], Component.text(String.valueOf((char) (base + index))).font(PERK).color(color),
+                    PERK_SIZE + 1);
+            float fill = i < fills.size() ? fills.get(i) : -1f;
+            if (fill > 0f && i < perks.size()) {
+                int step = Math.max(1, Math.min(10, Math.round(fill * 10)));
+                draw(b, places[i][0], Component.text(String.valueOf((char) (base + 17 + step))).font(PERK)
+                        .color(NamedTextColor.WHITE), PERK_SIZE + 1);
+            }
         }
         return b.build();
     }
