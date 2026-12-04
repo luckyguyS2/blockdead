@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -226,8 +225,10 @@ final class Match {
     private final Map<UUID, Boolean> using = new HashMap<>();
     /** 지금 손에 쥐여 준 아이템 종류 (같은 걸 매 틱 다시 보내지 않으려고). */
     private final Map<UUID, String> handItem = new HashMap<>();
-    /** 화면 왼쪽 HUD (투명한 보스바의 글자 자리에 그린다). */
-    private final BossBar board = BossBar.bossBar(Component.empty(), 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
+    /** 화면 왼쪽 아래 HUD 의 내용 (사람마다 좌우 위치만 다르게 그린다). */
+    private List<Hud.Row> boardRows = List.of();
+    /** 사람마다 HUD 왼쪽 거리 (/bd hud). */
+    private final Map<UUID, Integer> hudLeft;
     /** 화면 가장자리 붉은 정도: 0 없음, 1 부상, 2 빈사, 3 피격 순간. */
     private final Map<UUID, Integer> tintLevel = new HashMap<>();
     private final Map<UUID, Integer> flashUntil = new HashMap<>();
@@ -261,8 +262,9 @@ final class Match {
     private boolean practice;
 
     Match(ModuleContext ctx, Settings settings, Arena arena, List<Player> survivorPlayers,
-            Player killerPlayer, Runnable onFinish) {
+            Player killerPlayer, Runnable onFinish, Map<UUID, Integer> hudLeft) {
         this.ctx = ctx;
+        this.hudLeft = hudLeft;
         this.s = settings;
         this.arena = arena;
         this.world = arena.world();
@@ -373,12 +375,6 @@ final class Match {
             hookedTeam = main.registerNewTeam("bd_hooked");
         }
         hookedTeam.color(NamedTextColor.RED);
-        for (UUID id : snapshots.keySet()) {
-            Player p = Bukkit.getPlayer(id);
-            if (p != null) {
-                p.showBossBar(board);
-            }
-        }
         updateBoard();
         ticker = ctx.runTimer(this::tick, 1L, 1L);
         broadcast(text("경기 시작! 살인마: " + killerName + " / 발전기 " + gens.size() + "개 중 "
@@ -474,7 +470,6 @@ final class Match {
             p.setSpectatorTarget(null);
         }
         clearEffects(p);
-        p.hideBossBar(board);
         p.setWorldBorder(null);
         unglow(p);
         removeModifier(p, "camera_distance", cameraKey);
@@ -738,9 +733,6 @@ final class Match {
         }
         Player k = killerPlayer();
         killerHoldTicks++;
-        if (k != null) {
-            k.sendActionBar(progressBar("부수는 중", killerHoldTicks / (needed * 20), NamedTextColor.RED));
-        }
         if (killerHoldTicks < Math.round(needed * 20)) {
             return;
         }
@@ -778,7 +770,7 @@ final class Match {
                     if (v.heal >= s.healSeconds()) {
                         v.heal = 0;
                         v.state = State.HEALTHY;
-                        p.sendActionBar(text("치료 완료", NamedTextColor.GREEN));
+                        notice(p, text("치료 완료", NamedTextColor.GREEN));
                     }
                 }
             }
@@ -976,14 +968,14 @@ final class Match {
         Survivor target = gen ? null : survivors.get(UUID.fromString(c.key().substring(7)));
         double max = gen ? s.repairSeconds() : s.healSeconds();
         if (grade == 2) {
-            p.sendActionBar(text("대성공!", NamedTextColor.GOLD));
+            notice(p, text("대성공!", NamedTextColor.GOLD));
             p.playSound(p, "blockdead:skill.great", SoundCategory.PLAYERS, 1f, 1f);
             add(g, target, max * 0.01);
         } else if (grade == 1) {
-            p.sendActionBar(text("성공", NamedTextColor.WHITE));
+            notice(p, text("성공", NamedTextColor.WHITE));
             p.playSound(p, "blockdead:skill.good", SoundCategory.PLAYERS, 1f, 1f);
         } else {
-            p.sendActionBar(text("실패!", NamedTextColor.RED));
+            notice(p, text("실패!", NamedTextColor.RED));
             penaltyUntil.put(id, now + 60);
             add(g, target, -max * 0.10);
             if (g != null) {
@@ -1198,7 +1190,7 @@ final class Match {
     private void enterLocker(Player p, Survivor v, int index) {
         Locker locker = lockers.get(index);
         if (locker.hidden != null) {
-            p.sendActionBar(text("이미 누가 있습니다", NamedTextColor.GRAY));
+            notice(p, text("이미 누가 있습니다", NamedTextColor.GRAY));
             return;
         }
         locker.hidden = v.id;
@@ -1208,7 +1200,7 @@ final class Match {
         p.teleport(locker.block.clone().add(0.5, 0, 0.5));
         p.setSpectatorTarget(locker.model);
         sound(locker.block, Sound.BLOCK_IRON_DOOR_CLOSE, 0.8f, 1.4f);
-        p.sendActionBar(text("숨었습니다. 웅크리기로 나갑니다", NamedTextColor.GRAY));
+        notice(p, text("숨었습니다. 웅크리기로 나갑니다", NamedTextColor.GRAY));
     }
 
     private void leaveLocker(Survivor v, Player p) {
@@ -1320,7 +1312,7 @@ final class Match {
         Survivor v = survivors.get(carried);
         int best = nearestHook(k);
         if (best < 0 || target == null || v == null) {
-            k.sendActionBar(text("갈고리 가까이에서 우클릭하세요", NamedTextColor.GRAY));
+            notice(k, text("갈고리 가까이에서 우클릭하세요", NamedTextColor.GRAY));
             return;
         }
         release();
@@ -1448,7 +1440,7 @@ final class Match {
         Locker locker = lockers.get(index);
         if (locker.hidden == null) {
             sound(locker.block, Sound.BLOCK_IRON_DOOR_OPEN, 0.8f, 0.8f);
-            k.sendActionBar(text("비어 있습니다", NamedTextColor.GRAY));
+            notice(k, text("비어 있습니다", NamedTextColor.GRAY));
             return;
         }
         Survivor v = survivors.get(locker.hidden);
@@ -1486,7 +1478,7 @@ final class Match {
             return;
         }
         v.wiggles++;
-        p.sendActionBar(text("몸부림 " + v.wiggles + "/" + s.wigglePresses(), NamedTextColor.YELLOW));
+        notice(p, text("몸부림 " + v.wiggles + "/" + s.wigglePresses(), NamedTextColor.YELLOW));
         if (v.wiggles >= s.wigglePresses()) {
             release();
             v.state = State.INJURED;
@@ -1550,43 +1542,51 @@ final class Match {
             };
             rows.add(new Hud.Row(v.name, icon, v.hookStage));
         }
-        board.name(Hud.board(rows, Math.max(0, required - doneCount), powered));
+        boardRows = rows;
     }
 
-    /** 아래 액션바: 작업 중이면 진행 막대, 아니면 상태 안내. */
+    /** 액션바 한 줄: 왼쪽 아래 HUD + 가운데 진행 막대. 2틱마다 다시 보내 사라지지 않게 한다. */
     private void hud(int now) {
+        int gensLeft = Math.max(0, required - doneCount);
         for (UUID id : snapshots.keySet()) {
             Player p = Bukkit.getPlayer(id);
             if (p == null) {
                 continue;
             }
+            Component bar = null;
             if (id.equals(killer)) {
                 if (killerHoldKey != null) {
                     double needed = killerHoldKey.startsWith("gen:") ? s.kickSeconds() : s.palletBreakSeconds();
-                    p.sendActionBar(Hud.progress("kick", killerHoldTicks / (needed * 20), NamedTextColor.RED));
-                } else if (carried != null) {
-                    p.sendActionBar(text(nearestHook(p) >= 0 ? "우클릭: 갈고리에 걸기" : "갈고리로 데려가세요",
-                            NamedTextColor.GRAY));
+                    bar = Hud.progress("kick", killerHoldTicks / (needed * 20), NamedTextColor.RED);
                 }
-                continue;
+            } else {
+                Survivor v = survivors.get(id);
+                bar = v == null || !v.state.alive() ? null : activity(v, now);
             }
-            Survivor v = survivors.get(id);
-            if (v == null || !v.state.alive()) {
-                continue;
-            }
-            Component bar = activity(v, now);
-            if (bar != null) {
-                p.sendActionBar(bar);
-            } else if (now % 10 == 0 && !stateDetail(v).isEmpty()) {
-                p.sendActionBar(text(v.state.label + stateDetail(v), NamedTextColor.GRAY));
-            }
+            Component board = Hud.board(boardRows, gensLeft, powered, hudLeft.getOrDefault(id, Hud.DEFAULT_LEFT));
+            p.sendActionBar(bar == null ? board : Component.text().append(board).append(bar).build());
         }
+    }
+
+    /** 짧은 알림은 화면 가운데 아래(부제목)에 잠깐 띄운다. 액션바는 HUD 가 쓰고 있다. */
+    private static void notice(Player p, Component message) {
+        p.showTitle(Title.title(Component.empty(), message,
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(900), Duration.ofMillis(300))));
     }
 
     /** 지금 하고 있는 일의 진행 막대. 없으면 null. */
     private Component activity(Survivor v, int now) {
         if (v.state == State.HOOKED) {
             return Hud.progress("hook", v.stageLeft / s.hookPhase(), NamedTextColor.RED);
+        }
+        if (v.state == State.DYING && helpers(v, Bukkit.getPlayer(v.id)).isEmpty()) {
+            return Hud.progress("heal", v.bleedLeft / s.bleedSeconds(), NamedTextColor.DARK_RED);
+        }
+        if (v.state == State.DYING) {
+            return Hud.progress("heal", v.heal / s.healSeconds(), NamedTextColor.WHITE);
+        }
+        if (v.state == State.CARRIED) {
+            return Hud.progress("hook", v.wiggles / (double) s.wigglePresses(), NamedTextColor.YELLOW);
         }
         String key = active(holds.get(v.id), now);
         if (key == null || !v.active()) {

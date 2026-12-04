@@ -3,7 +3,7 @@
   {
    "type": "bitmap",
    "file": "minecraft:font/ascii.png",
-   "ascent": -65,
+   "ascent": 167,
    "height": 8,
    "chars": [
     "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",

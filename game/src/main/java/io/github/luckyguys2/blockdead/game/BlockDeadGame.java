@@ -58,6 +58,8 @@ public final class BlockDeadGame implements GameModule, Listener {
     private final Map<String, String> editing = new HashMap<>();
     private Match match;
     private ResourcePack pack;
+    /** 사람마다 HUD 왼쪽 거리 (/bd hud). hud.yml 에 저장. */
+    private final Map<UUID, Integer> hudLeft = new HashMap<>();
 
     @Override
     public void enable(ModuleContext context) throws Exception {
@@ -84,6 +86,15 @@ public final class BlockDeadGame implements GameModule, Listener {
         YamlConfiguration game = loadYaml("game.yml");
         settings = Settings.from(game);
         arenas.load();
+        hudLeft.clear();
+        YamlConfiguration hud = loadOptional("hud.yml");
+        for (String key : hud.getKeys(false)) {
+            try {
+                hudLeft.put(UUID.fromString(key), hud.getInt(key));
+            } catch (IllegalArgumentException ignored) {
+                // 잘못된 줄은 건너뛴다.
+            }
+        }
         pack.load(game.getBoolean("resource-pack.enabled", true), game.getBoolean("resource-pack.required", false));
     }
 
@@ -100,6 +111,15 @@ public final class BlockDeadGame implements GameModule, Listener {
         }
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.load(file.toFile());
+        return yaml;
+    }
+
+    private YamlConfiguration loadOptional(String name) throws IOException, InvalidConfigurationException {
+        Path file = context.dataFolder().resolve(name);
+        YamlConfiguration yaml = new YamlConfiguration();
+        if (Files.exists(file)) {
+            yaml.load(file.toFile());
+        }
         return yaml;
     }
 
@@ -222,6 +242,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             case "join" -> join(sender);
             case "leave" -> leave(sender);
             case "hello" -> say(sender, messages.getString("hello", "안녕하세요"), NamedTextColor.GOLD);
+            case "hud" -> hud(sender, args);
             case "pack" -> {
                 say(sender, "리소스팩: " + pack.status(), NamedTextColor.WHITE);
                 if (sender instanceof Player player) {
@@ -246,6 +267,34 @@ public final class BlockDeadGame implements GameModule, Listener {
             }
         }
         return true;
+    }
+
+    /** /bd hud 숫자: HUD 를 화면 가운데에서 왼쪽으로 얼마나 떨어뜨릴지 (GUI 픽셀). */
+    private void hud(CommandSender sender, String[] args) throws IOException {
+        if (!(sender instanceof Player player)) {
+            say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
+            return;
+        }
+        int current = hudLeft.getOrDefault(player.getUniqueId(), Hud.DEFAULT_LEFT);
+        if (args.length < 2) {
+            say(sender, "지금 " + current + ". 화면 왼쪽 끝에 붙이려면 숫자를 키우고, 잘리면 줄이세요.",
+                    NamedTextColor.WHITE);
+            say(sender, "예: /bd hud 300 (GUI 배율 2, 1920 화면이면 약 440 이 왼쪽 끝) / 기본값 /bd hud "
+                    + Hud.DEFAULT_LEFT, NamedTextColor.GRAY);
+            return;
+        }
+        int value;
+        try {
+            value = Math.max(0, Math.min(1000, Integer.parseInt(args[1])));
+        } catch (NumberFormatException e) {
+            say(sender, "숫자를 입력하세요. 예: /bd hud 300", NamedTextColor.RED);
+            return;
+        }
+        hudLeft.put(player.getUniqueId(), value);
+        YamlConfiguration yaml = new YamlConfiguration();
+        hudLeft.forEach((id, left) -> yaml.set(id.toString(), left));
+        yaml.save(context.dataFolder().resolve("hud.yml").toFile());
+        say(sender, "HUD 위치: " + value + " (경기 중이면 바로 바뀝니다)", NamedTextColor.GREEN);
     }
 
     private void join(CommandSender sender) {
@@ -308,7 +357,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                 say(sender, "게임 안에서만 쓸 수 있습니다.", NamedTextColor.RED);
                 return;
             }
-            Match created = new Match(context, settings, arena, List.of(), player, () -> match = null);
+            Match created = new Match(context, settings, arena, List.of(), player, () -> match = null, hudLeft);
             match = created;
             queue.clear();
             try {
@@ -350,7 +399,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                     + "곳 이상 필요합니다 (지금 " + arena.count(Arena.Kind.GENERATOR) + "곳)", NamedTextColor.RED);
             return;
         }
-        Match created = new Match(context, settings, arena, survivorPlayers, killer, () -> match = null);
+        Match created = new Match(context, settings, arena, survivorPlayers, killer, () -> match = null, hudLeft);
         match = created;
         queue.clear();
         try {
@@ -593,7 +642,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         boolean admin = sender.hasPermission(ADMIN);
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            options.addAll(List.of("join", "leave", "hello", "pack"));
+            options.addAll(List.of("join", "leave", "hello", "pack", "hud"));
             if (admin) {
                 options.addAll(List.of("arena", "start", "stop", "check", "testerror"));
             }

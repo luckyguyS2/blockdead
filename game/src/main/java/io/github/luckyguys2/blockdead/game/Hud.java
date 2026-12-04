@@ -8,18 +8,18 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 
 /**
- * 리소스팩 글꼴(tools/make_hud.py)로 만드는 화면 표시.
- * 보스바 글자는 화면 위 가운데에서 시작하므로, 공백 글자로 왼쪽으로 옮겨 그린 뒤 같은 만큼 되돌아온다.
- * 전체 폭이 0 이 되어야 가운데 정렬이 흐트러지지 않는다.
+ * 리소스팩 글꼴(tools/make_hud.py)로 만드는 화면 표시. 모두 액션바 한 줄에 그린다.
+ * 액션바 글자는 가운데 정렬되므로, 조각마다 공백 글자로 옮겨 그린 뒤 같은 만큼 되돌아와
+ * 전체 폭을 0 으로 만든다. 그러면 기준점이 항상 화면 가운데가 된다.
  */
 final class Hud {
 
     private static final Key HUD = Key.key("blockdead", "hud");
     private static final Key BAR = Key.key("blockdead", "bar");
     private static final int ICON_ADVANCE = 25;
-    private static final int ICON_X = -214;
-    private static final int STAGE_X = ICON_X + 26;
-    private static final int NAME_X = ICON_X + 54;
+    /** 기본 왼쪽 거리 (화면 가운데에서). /bd hud 로 사람마다 바꾼다. */
+    static final int DEFAULT_LEFT = 214;
+    private static final int BAR_WIDTH = 12 + 4 + 40 * 4;
 
     enum Icon {
         HEALTHY, INJURED, DYING, CARRIED, HOOKED, DEAD, ESCAPED, LOCKER, STAGE_0, STAGE_1, STAGE_2, GENERATOR, FRAME
@@ -29,26 +29,37 @@ final class Hud {
 
     private Hud() {}
 
-    /** 왼쪽 위 발전기 수와 생존자 목록. */
-    static Component board(List<Row> rows, int gensLeft, boolean powered) {
+    /** 왼쪽 아래 발전기 수와 생존자 목록. left: 화면 가운데에서 왼쪽으로 떨어진 거리. 폭 0. */
+    static Component board(List<Row> rows, int gensLeft, boolean powered, int left) {
+        int iconX = -left;
+        int stageX = iconX + 26;
+        int nameX = iconX + 54;
         TextComponent.Builder b = Component.text();
-        draw(b, ICON_X, glyph(4, Icon.GENERATOR), ICON_ADVANCE);
+        draw(b, iconX, glyph(4, Icon.GENERATOR), ICON_ADVANCE);
         String count = powered ? "EXIT" : String.valueOf(gensLeft);
-        drawText(b, ICON_X + 28, count, 4, powered ? NamedTextColor.GOLD : NamedTextColor.WHITE);
+        drawText(b, iconX + 28, count, 4, powered ? NamedTextColor.GOLD : NamedTextColor.WHITE);
         for (int i = 0; i < rows.size() && i < 4; i++) {
             Row row = rows.get(i);
-            draw(b, ICON_X, glyph(i, row.icon()), ICON_ADVANCE);
+            draw(b, iconX, glyph(i, row.icon()), ICON_ADVANCE);
             Icon stage = row.hookStage() <= 0 ? Icon.STAGE_0 : row.hookStage() == 1 ? Icon.STAGE_1 : Icon.STAGE_2;
-            draw(b, STAGE_X, glyph(i, stage), ICON_ADVANCE);
+            draw(b, stageX, glyph(i, stage), ICON_ADVANCE);
             TextColor color = row.icon() == Icon.DEAD ? NamedTextColor.DARK_GRAY
                     : row.icon() == Icon.ESCAPED ? NamedTextColor.GREEN : NamedTextColor.WHITE;
-            drawText(b, NAME_X, row.name(), i, color);
+            drawText(b, nameX, row.name(), i, color);
         }
         return b.build();
     }
 
-    /** 작업 진행 막대 (액션바). kind: gen, heal, gate, rescue, kick, hook */
+    /** 작업 진행 막대. 화면 가운데에 그리고 폭 0. kind: gen, heal, gate, rescue, kick, hook */
     static Component progress(String kind, double ratio, TextColor color) {
+        return Component.text()
+                .append(space(-BAR_WIDTH / 2))
+                .append(bar(kind, ratio, color))
+                .append(space(-BAR_WIDTH / 2))
+                .build();
+    }
+
+    private static Component bar(String kind, double ratio, TextColor color) {
         int segments = 40;
         int filled = (int) Math.round(Math.max(0, Math.min(1, ratio)) * segments);
         char icon = switch (kind) {
@@ -61,7 +72,7 @@ final class Hud {
         };
         return Component.text()
                 .append(Component.text(String.valueOf(icon)).font(BAR).color(NamedTextColor.WHITE))
-                .append(Component.text(" "))
+                .append(space(4))
                 .append(Component.text("".repeat(filled)).font(BAR).color(color))
                 .append(Component.text("".repeat(segments - filled)).font(BAR).color(NamedTextColor.WHITE))
                 .build();

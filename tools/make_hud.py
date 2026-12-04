@@ -15,10 +15,10 @@ from PIL import Image, ImageDraw
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "resourcepack" / "assets"
 BD = ROOT / "blockdead"
 
-# 화면 위에서부터의 높이 (GUI 픽셀). 보스바 글자는 y=3 쯤에 그려진다.
-TEXT_TOP = 3
-GEN_ROW_TOP = 70
-SURVIVOR_ROW_TOP = [102, 132, 162, 192]
+# 액션바 글자 줄(핫바 바로 위) 기준으로 위로 올라간 높이 (GUI 픽셀). 아이콘의 윗변 기준.
+# 원작처럼 화면 왼쪽 아래에 생존자 초상을 쌓고, 그 위에 발전기 수를 둔다.
+GEN_ROW_UP = 168
+SURVIVOR_ROW_UP = [134, 106, 78, 50]
 ICON_HEIGHT = 24
 IMG = 36
 
@@ -133,8 +133,8 @@ ASCII_ROWS = ["\u0000" * 16, "\u0000" * 16,
               "`abcdefghijklmno", "pqrstuvwxyz{|}~\u0000"] + ["\u0000" * 16] * 8
 
 
-def ascent_for(top):
-    return 7 + TEXT_TOP - top
+def ascent_for(up):
+    return 7 + up
 
 
 def save(img, path):
@@ -150,17 +150,17 @@ def write(path, data):
 if __name__ == "__main__":
     for name in ICONS:
         save(icon(name), BD / "textures" / "font" / "hud" / f"{name}.png")
-    rows = SURVIVOR_ROW_TOP + [GEN_ROW_TOP]
+    rows = SURVIVOR_ROW_UP + [GEN_ROW_UP]
     providers = [{"type": "space", "advances": {
         **{chr(SPACE_POS + k): 2 ** k for k in range(10)},
         **{chr(SPACE_NEG + k): -(2 ** k) for k in range(10)},
     }}]
-    for r, top in enumerate(rows):
+    for r, up in enumerate(rows):
         for i, name in enumerate(ICONS):
-            providers.append(bitmap(f"blockdead:font/hud/{name}.png", ICON_BASE + r * 16 + i, ascent_for(top), ICON_HEIGHT))
+            providers.append(bitmap(f"blockdead:font/hud/{name}.png", ICON_BASE + r * 16 + i, ascent_for(up), ICON_HEIGHT))
         # 줄마다 이름 글꼴: 아이콘 가운데에 맞춘다
         write(BD / "font" / f"hud_text{r}.json", {"providers": [
-            {"type": "bitmap", "file": "minecraft:font/ascii.png", "ascent": ascent_for(top + 5), "height": 8,
+            {"type": "bitmap", "file": "minecraft:font/ascii.png", "ascent": ascent_for(up - 8), "height": 8,
              "chars": ASCII_ROWS}]})
     # 원작에 없는 하트, 배고픔, 경험치 막대를 숨긴다 (리소스팩이 켜져 있을 때만).
     hidden = ["heart/container", "heart/container_blinking", "heart/full", "heart/full_blinking", "heart/half",
