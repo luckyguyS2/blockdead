@@ -107,11 +107,11 @@ def skill_great():
 
 
 def skill_good():
-    """성공: 짧고 부드러운 딸깍."""
-    k = t(0.12)
-    click = np.sin(2 * np.pi * 900 * k) * env(len(k), 0.001, 0.02)
-    click += highpass(rng.normal(0, 1, len(k)), 2000) * env(len(k), 0.0005, 0.005) * 0.4
-    return normalize(click, 0.55)
+    """성공: 또렷한 '틱' 한 번과 짧은 울림."""
+    k = t(0.35)
+    tone = np.sin(2 * np.pi * 1046 * k) + 0.35 * np.sin(2 * np.pi * 2093 * k)
+    click = highpass(rng.normal(0, 1, len(k)), 2500) * env(len(k), 0.0005, 0.006) * 0.8
+    return normalize(tone * env(len(k), 0.002, 0.07) + click, 0.75)
 
 
 def skill_fail():

@@ -896,8 +896,8 @@ final class Match {
         if (now < c.appear()) {
             return;
         }
-        // 핑만큼 늦게 도착한 입력을 보정한다.
-        int effective = Math.max(c.appear(), now - Math.round(p.getPing() / 50f));
+        // 화면에 바늘이 그려진 뒤 누른 입력은 빨라야 다음 틱에 도착한다. 그 1틱과 핑만큼 되돌려 판정한다.
+        int effective = Math.max(c.appear(), now - 1 - Math.round(p.getPing() / 50f));
         int pos = effective - c.appear();
         // 첫 칸이 대성공, 그 뒤 3칸이 성공 (원작처럼 대성공은 구간 시작 부분).
         int grade = pos == c.zone() ? 2 : pos > c.zone() && pos <= c.zone() + 3 ? 1 : -1;
