@@ -418,6 +418,7 @@ final class Match {
 
     private void prepare(Player p, Location at, boolean firstPerson) {
         snapshots.put(p.getUniqueId(), PlayerSnapshot.take(p));
+        Music.stop(p);
         p.leaveVehicle();
         p.eject();
         p.getInventory().clear();
@@ -509,6 +510,7 @@ final class Match {
     }
 
     private void restore(Player p) {
+        Music.stop(p);
         releasing = true;
         try {
             if (p.isInsideVehicle()) {
@@ -1117,24 +1119,108 @@ final class Match {
 
     // ------------------------------------------------------------------ 소리와 흔적
 
+    /** 지금 쫓기는 생존자. 원작처럼 한 번에 한 명. */
+    private UUID chased;
+    private int chaseSeen;
+    private final Map<UUID, Integer> chaseBuild = new HashMap<>();
+
+    /** 살인마가 생존자를 보고 있는지: 가리는 것 없이, 바라보는 방향 40도 안. */
+    private static boolean sees(Player k, Player p) {
+        if (!k.getWorld().equals(p.getWorld()) || !k.hasLineOfSight(p)) {
+            return false;
+        }
+        Vector look = k.getLocation().getDirection().setY(0);
+        Vector to = p.getLocation().toVector().subtract(k.getLocation().toVector()).setY(0);
+        if (look.lengthSquared() < 1e-4 || to.lengthSquared() < 1e-4) {
+            return true;
+        }
+        return look.normalize().dot(to.normalize()) > Math.cos(Math.toRadians(40));
+    }
+
+    private static boolean chaseable(Survivor v) {
+        return v.active() && (v.state == State.HEALTHY || v.state == State.INJURED);
+    }
+
+    /**
+     * 음악: 공포 반경(심장, 세 겹)과 추격. 원작처럼 살인마가 생존자를 보며 쫓으면 추격 음악,
+     * 8초 동안 놓치거나 멀어지면 끝난다.
+     */
     private void tickHeartbeats(int now) {
-        Player k = killerPlayer();
-        if (k == null) {
+        if (now % 2 != 0) {
             return;
+        }
+        Player k = killerPlayer();
+        if (chased != null) {
+            Survivor v = survivors.get(chased);
+            Player p = Bukkit.getPlayer(chased);
+            if (k == null || p == null || v == null || !chaseable(v) || carried != null
+                    || !p.getWorld().equals(k.getWorld()) || p.getLocation().distance(k.getLocation()) > 32) {
+                chased = null;
+            } else if (sees(k, p)) {
+                chaseSeen = now;
+            } else if (now - chaseSeen > 160) {
+                chased = null;
+            }
+        }
+        if (chased == null && k != null && carried == null) {
+            for (Survivor v : survivors.values()) {
+                Player p = Bukkit.getPlayer(v.id);
+                if (p == null || !chaseable(v) || !p.getWorld().equals(k.getWorld())) {
+                    chaseBuild.remove(v.id);
+                    continue;
+                }
+                double d = p.getLocation().distance(k.getLocation());
+                if (d <= 18 && (p.isSprinting() || d < 10) && sees(k, p)) {
+                    int build = chaseBuild.merge(v.id, 2, Integer::sum);
+                    if (build >= 16) {
+                        chased = v.id;
+                        chaseSeen = now;
+                        chaseBuild.clear();
+                        Music.sting(p, "music.chase_start", 1f);
+                        Music.sting(k, "music.chase_start", 0.8f);
+                        ctx.debug("추격 시작: " + v.name);
+                        break;
+                    }
+                } else {
+                    chaseBuild.remove(v.id);
+                }
+            }
         }
         for (Survivor v : survivors.values()) {
             Player p = Bukkit.getPlayer(v.id);
-            if (p == null || !v.state.alive() || !p.getWorld().equals(k.getWorld())) {
+            if (p == null) {
                 continue;
             }
-            double d = p.getLocation().distance(k.getLocation());
-            if (d > TERROR_RADIUS || now < heartbeatAt.getOrDefault(v.id, 0)) {
+            if (!v.state.alive()) {
+                Music.stop(p);
                 continue;
             }
-            int interval = d < 12 ? 10 : d < 20 ? 16 : d < 26 ? 22 : 30;
-            heartbeatAt.put(v.id, now + interval);
-            float volume = (float) (1.2 - d / TERROR_RADIUS * 0.8);
-            p.playSound(p.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, volume, 1f);
+            if (v.id.equals(chased)) {
+                Music.play(p, "music.chase", 1f, true);
+                continue;
+            }
+            double d = k == null || !p.getWorld().equals(k.getWorld()) ? 999 : p.getLocation().distance(k.getLocation());
+            if (d > TERROR_RADIUS) {
+                if (Music.current(p) != null && !"music.tr1".equals(Music.current(p))) {
+                    Music.play(p, "music.tr1", 0.35f, false);
+                } else if (d > TERROR_RADIUS + 4) {
+                    Music.stop(p);
+                }
+                continue;
+            }
+            int level = d <= 12 ? 3 : d <= 22 ? 2 : 1;
+            String track = "music.tr" + level;
+            String current = Music.current(p);
+            int currentLevel = current != null && current.startsWith("music.tr") ? current.charAt(8) - '0' : 0;
+            float volume = (float) (0.45 + 0.55 * (1 - d / TERROR_RADIUS));
+            Music.play(p, track, volume, level > currentLevel || "music.chase".equals(current));
+        }
+        if (k != null) {
+            if (chased != null) {
+                Music.play(k, "music.chase", 0.85f, true);
+            } else if (Music.current(k) != null) {
+                Music.stop(k);
+            }
         }
     }
 

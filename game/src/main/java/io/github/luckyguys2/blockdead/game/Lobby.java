@@ -387,6 +387,7 @@ final class Lobby {
         }
         watching.remove(id);
         p.hideBossBar(bar);
+        Music.stop(p);
         PlayerSnapshot snap = snapshots.remove(id);
         if (snap != null) {
             snap.restore(p, null);
@@ -521,6 +522,7 @@ final class Lobby {
         }
         watching.add(id);
         p.hideBossBar(bar);
+        Music.stop(p);
         p.setGameMode(GameMode.SPECTATOR);
         p.teleport(from);
         p.sendMessage(text("[BD] 관전 중입니다. 숫자 키로 사람을 골라 볼 수 있고, /bd lobby 로 돌아옵니다.",
@@ -593,6 +595,7 @@ final class Lobby {
             if (p.getFoodLevel() < 20) {
                 p.setFoodLevel(20);
             }
+            Music.play(p, "music.lobby", 0.55f, false);
         }
         if (board != null && Bukkit.getCurrentTick() > boardUntil) {
             board.remove();

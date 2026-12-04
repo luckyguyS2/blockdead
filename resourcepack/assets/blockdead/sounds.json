@@ -62,5 +62,48 @@
     "attenuation_distance": 1
    }
   ]
+ },
+ "music.tr1": {
+  "sounds": [
+   {
+    "name": "blockdead:music/terror1"
+   }
+  ]
+ },
+ "music.tr2": {
+  "sounds": [
+   {
+    "name": "blockdead:music/terror2"
+   }
+  ]
+ },
+ "music.tr3": {
+  "sounds": [
+   {
+    "name": "blockdead:music/terror3"
+   }
+  ]
+ },
+ "music.chase": {
+  "sounds": [
+   {
+    "name": "blockdead:music/chase"
+   }
+  ]
+ },
+ "music.chase_start": {
+  "sounds": [
+   {
+    "name": "blockdead:music/chase_start"
+   }
+  ]
+ },
+ "music.lobby": {
+  "sounds": [
+   {
+    "name": "blockdead:music/lobby",
+    "stream": true
+   }
+  ]
  }
 }
