@@ -309,6 +309,15 @@ public final class BlockDeadGame implements GameModule, Listener {
         }
     }
 
+    /** 맵 월드에는 저절로 몹이 생기지 않게 (연습 살인마 봇을 위해 난이도를 올릴 때). */
+    @EventHandler
+    public void onSpawn(org.bukkit.event.entity.CreatureSpawnEvent event) {
+        if (event.getLocation().getWorld().getName().equals(MapWorld.WORLD)
+                && event.getSpawnReason() != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler
     public void onFood(FoodLevelChangeEvent event) {
         if (lobby.inside(event.getEntity().getUniqueId())) {
@@ -425,7 +434,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             return;
         }
         if (args.length < 2) {
-            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test|killer]", NamedTextColor.GRAY);
+            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test|bot|killer]", NamedTextColor.GRAY);
             return;
         }
         Arena arena = arenas.get(args[1]);
@@ -450,7 +459,8 @@ public final class BlockDeadGame implements GameModule, Listener {
             }
         }
         String option = args.length > 2 ? args[2] : null;
-        boolean test = "test".equalsIgnoreCase(option);
+        boolean withBot = "bot".equalsIgnoreCase(option);
+        boolean test = withBot || "test".equalsIgnoreCase(option);
         boolean killerPractice = "killer".equalsIgnoreCase(option);
         Player killer = null;
         if (killerPractice) {
@@ -505,6 +515,9 @@ public final class BlockDeadGame implements GameModule, Listener {
         queue.clear();
         try {
             created.begin();
+            if (withBot) {
+                created.enableBot();
+            }
         } catch (RuntimeException error) {
             created.stop("시작 중 오류");
             throw error;
@@ -965,6 +978,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                 }
             } else if (args.length == 3 && sub.equals("start")) {
                 options.add("test");
+                options.add("bot");
                 options.add("killer");
                 Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
             }

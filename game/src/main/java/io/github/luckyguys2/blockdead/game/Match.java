@@ -24,6 +24,7 @@ import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -356,6 +357,7 @@ final class Match {
             prepare(k, killerSpawns.get(ThreadLocalRandom.current().nextInt(killerSpawns.size())), true);
             k.setWalkSpeed(killerWalk());
             dressKiller(k);
+            k.getInventory().setItemInOffHand(Models.tool("killer_saw", "전기톱"));
             k.showTitle(Title.title(text("살인마", NamedTextColor.RED),
                     text("생존자를 쓰러뜨려 갈고리에 거세요", NamedTextColor.GRAY)));
         }
@@ -496,6 +498,13 @@ final class Match {
             removeVisuals(spot);
         }
         hookModels.forEach(ItemDisplay::remove);
+        if (bot != null) {
+            bot.remove();
+            bot = null;
+            if (difficultyBefore != null) {
+                world.setDifficulty(difficultyBefore);
+            }
+        }
         pallets.forEach(p -> remove(p.model));
         lockers.forEach(l -> remove(l.model));
         changed.forEach((at, data) -> at.getBlock().setBlockData(data, false));
@@ -569,6 +578,8 @@ final class Match {
         int now = now();
         tickMoves(now);
         tickUse(now);
+        tickSaw(now);
+        tickBot(now);
         tickGenerators(now);
         tickKiller(now);
         for (Survivor v : survivors.values()) {
@@ -622,6 +633,12 @@ final class Match {
                 boolean canHook = carried != null && nearestHook(p) >= 0;
                 // 식칼은 항상 들고 있고, 부술 대상이나 갈고리가 있을 때만 내리찍기 동작이 된다.
                 setHand(p, (key != null || canHook) ? "killer_weapon" : "killer_weapon:static");
+                // 겨눈 것이 없을 때 우클릭은 왼손 전기톱으로 간다
+                sawHeld = raised && p.getHandRaised() == EquipmentSlot.OFF_HAND && key == null && !canHook
+                        && carried == null;
+                if (sawBusy()) {
+                    continue;
+                }
                 if (raised && canHook && !was) {
                     tryHook(p);
                 } else if (raised && key != null) {
@@ -1127,7 +1144,7 @@ final class Match {
     private final Map<UUID, Integer> chaseBuild = new HashMap<>();
 
     /** 살인마가 생존자를 보고 있는지: 가리는 것 없이, 바라보는 방향 40도 안. */
-    private static boolean sees(Player k, Player p) {
+    private static boolean sees(org.bukkit.entity.LivingEntity k, Player p) {
         if (!k.getWorld().equals(p.getWorld()) || !k.hasLineOfSight(p)) {
             return false;
         }
@@ -1151,7 +1168,7 @@ final class Match {
         if (now % 2 != 0) {
             return;
         }
-        Player k = killerPlayer();
+        org.bukkit.entity.LivingEntity k = hunter();
         if (chased != null) {
             Survivor v = survivors.get(chased);
             Player p = Bukkit.getPlayer(chased);
@@ -1179,7 +1196,9 @@ final class Match {
                         chaseSeen = now;
                         chaseBuild.clear();
                         Music.sting(p, "music.chase_start", 1f);
-                        Music.sting(k, "music.chase_start", 0.8f);
+                        if (k instanceof Player kp) {
+                            Music.sting(kp, "music.chase_start", 0.8f);
+                        }
                         ctx.debug("추격 시작: " + v.name);
                         break;
                     }
@@ -1217,11 +1236,11 @@ final class Match {
             float volume = (float) (0.45 + 0.55 * (1 - d / TERROR_RADIUS));
             Music.play(p, track, volume, level > currentLevel || "music.chase".equals(current));
         }
-        if (k != null) {
+        if (k instanceof Player kp) {
             if (chased != null) {
-                Music.play(k, "music.chase", 0.85f, true);
-            } else if (Music.current(k) != null) {
-                Music.stop(k);
+                Music.play(kp, "music.chase", 0.85f, true);
+            } else if (Music.current(kp) != null) {
+                Music.stop(kp);
             }
         }
         // 바닥에 깔리는 배경음: 평소엔 녹슨 밤, 탈출구가 열리면 엔드게임
@@ -1411,7 +1430,7 @@ final class Match {
         if (!isKiller && (v == null || !v.active())) {
             return;
         }
-        if (isKiller && stunned()) {
+        if (isKiller && (stunned() || sawBusy())) {
             return;
         }
         Location at = p.getLocation();
@@ -1478,6 +1497,7 @@ final class Match {
         Models.pallet(pallet.model, pallet.spanX, true);
         sound(pallet.center(), Sound.BLOCK_WOODEN_DOOR_CLOSE, 2f, 0.5f);
         ctx.event("판자 내림: " + p.getName());
+        stunBot(pallet.center());
         Player k = killerPlayer();
         if (k != null && k.getWorld().equals(world) && flat(k.getLocation(), pallet.center()) <= 1.7 * 1.7) {
             stun(k, p);
@@ -1498,6 +1518,7 @@ final class Match {
     /** 원작처럼 판자에 맞은 살인마는 잠깐 아무것도 못 한다: 못 움직이고, 못 때리고, 고개가 젖혀진다. */
     private void stun(Player k, Player by) {
         int ticks = (int) Math.round(s.palletStunSeconds() * 20);
+        cancelSaw(k);
         stunUntil = now() + ticks;
         killerHoldKey = null;
         killerHoldTicks = 0;
@@ -1786,14 +1807,388 @@ final class Match {
 
     // ------------------------------------------------------------------ 이벤트 (BlockDeadGame 이 넘겨준다)
 
+    // ------------------------------------------------------------------ 전기톱 (살인마 능력)
+
+    private static final int SAW_REV = 40;       // 시동 2초
+    private static final int SAW_MAX = 100;      // 돌진 최대 5초
+    private static final double SAW_SPEED = 0.62; // 틱당 칸 (생존자 달리기의 약 2.3배)
+    private static final double SAW_TURN = Math.toRadians(3.5);
+
+    private enum Saw { IDLE, REV, SPRINT, RECOVER, BUMP }
+
+    private Saw saw = Saw.IDLE;
+    private int sawTicks;
+    private int sawUntil;
+    private boolean sawHeld;
+    private Vector sawDir;
+    private Location sawLast;
+
+    private boolean sawBusy() {
+        return saw != Saw.IDLE;
+    }
+
+    /** 이 엔티티에 붙어 따라다니는 리소스팩 소리 (경기 참가자 모두에게). */
+    private void customOn(org.bukkit.entity.Entity on, String key, float volume, float pitch) {
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.getWorld().equals(on.getWorld())) {
+                p.playSound(on, "blockdead:" + key, SoundCategory.HOSTILE, volume, pitch);
+            }
+        }
+    }
+
+    private void stopSawSounds() {
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                p.stopSound("blockdead:power.saw_rev", SoundCategory.HOSTILE);
+                p.stopSound("blockdead:power.saw_run", SoundCategory.HOSTILE);
+            }
+        }
+    }
+
+    private void cancelSaw(Player k) {
+        if (saw == Saw.REV || saw == Saw.SPRINT) {
+            stopSawSounds();
+        }
+        saw = Saw.IDLE;
+        sawTicks = 0;
+        if (k != null && !stunned()) {
+            k.setWalkSpeed(killerWalk());
+        }
+    }
+
+    /**
+     * 원작 힐빌리처럼: 아무것도 겨누지 않고 우클릭을 누르고 있으면 2초 동안 시동(느려짐),
+     * 다 걸리면 앞으로 빠르게 돌진한다. 방향은 조금씩만 꺾인다. 맞히면 한 번에 쓰러뜨리고,
+     * 벽이나 내려간 판자에 부딪히면 휘청인다. 손을 떼면 멈추고 잠깐 느려진다.
+     */
+    private void tickSaw(int now) {
+        Player k = killerPlayer();
+        if (k == null) {
+            return;
+        }
+        if (stunned() || carried != null) {
+            if (saw == Saw.REV || saw == Saw.SPRINT) {
+                cancelSaw(k);
+            }
+            return;
+        }
+        switch (saw) {
+            case IDLE -> {
+                if (sawHeld && now >= sawUntil && !moves.containsKey(killer)) {
+                    saw = Saw.REV;
+                    sawTicks = 0;
+                    k.setWalkSpeed(killerWalk() * 0.5f);
+                    customOn(k, "power.saw_rev", 2.5f, 1f);
+                }
+            }
+            case REV -> {
+                if (!sawHeld) {
+                    cancelSaw(k);
+                    sawUntil = now + 10;
+                    return;
+                }
+                if (++sawTicks >= SAW_REV) {
+                    saw = Saw.SPRINT;
+                    sawTicks = 0;
+                    sawDir = k.getLocation().getDirection().setY(0);
+                    if (sawDir.lengthSquared() < 1e-4) {
+                        sawDir = new Vector(0, 0, 1);
+                    }
+                    sawDir.normalize();
+                    sawLast = k.getLocation();
+                    k.setWalkSpeed(0f);
+                    customOn(k, "power.saw_run", 2.5f, 1f);
+                }
+            }
+            case SPRINT -> tickSprint(k, now);
+            case RECOVER, BUMP -> {
+                if (now >= sawUntil) {
+                    saw = Saw.IDLE;
+                    k.setWalkSpeed(killerWalk());
+                }
+            }
+        }
+    }
+
+    private void tickSprint(Player k, int now) {
+        sawTicks++;
+        if (!sawHeld || sawTicks > SAW_MAX) {
+            endSprint(k, now, 30);
+            return;
+        }
+        // 바라보는 쪽으로 조금씩만 꺾는다
+        Vector look = k.getLocation().getDirection().setY(0);
+        if (look.lengthSquared() > 1e-4) {
+            look.normalize();
+            double current = Math.atan2(sawDir.getZ(), sawDir.getX());
+            double wanted = Math.atan2(look.getZ(), look.getX());
+            double diff = Math.atan2(Math.sin(wanted - current), Math.cos(wanted - current));
+            double turned = current + Math.max(-SAW_TURN, Math.min(SAW_TURN, diff));
+            sawDir = new Vector(Math.cos(turned), 0, Math.sin(turned));
+        }
+        Vector v = sawDir.clone().multiply(SAW_SPEED);
+        v.setY(Math.min(0, k.getVelocity().getY()));
+        k.setVelocity(v);
+        if (sawTicks % 20 == 0) {
+            customOn(k, "power.saw_run", 2.5f, 1f);
+        }
+        Location front = k.getLocation().add(sawDir.clone().multiply(0.8)).add(0, 1, 0);
+        k.getWorld().spawnParticle(Particle.SMOKE, front, 2, 0.1, 0.1, 0.1, 0.01);
+        // 맞힘: 앞쪽 2칸 안의 생존자
+        for (Survivor victim : survivors.values()) {
+            Player p = Bukkit.getPlayer(victim.id);
+            if (p == null || !chaseable(victim) || !p.getWorld().equals(k.getWorld())) {
+                continue;
+            }
+            Vector to = p.getLocation().toVector().subtract(k.getLocation().toVector());
+            double dy = Math.abs(to.getY());
+            to.setY(0);
+            if (to.lengthSquared() <= 2.0 * 2.0 && dy < 1.5
+                    && (to.lengthSquared() < 0.5 || to.clone().normalize().dot(sawDir) > 0.3)) {
+                sawHit(k, p, victim, now);
+                return;
+            }
+        }
+        // 부딪힘: 거의 못 나갔으면 벽이나 판자에 막힌 것
+        Location at = k.getLocation();
+        if (sawTicks > 4) {
+            double moved = Math.hypot(at.getX() - sawLast.getX(), at.getZ() - sawLast.getZ());
+            if (moved < 0.22) {
+                bump(k, now);
+                return;
+            }
+        }
+        sawLast = at;
+    }
+
+    private void endSprint(Player k, int now, int recover) {
+        stopSawSounds();
+        k.setVelocity(new Vector(0, Math.min(0, k.getVelocity().getY()), 0));
+        saw = Saw.RECOVER;
+        sawUntil = now + recover;
+        k.setWalkSpeed(killerWalk() * 0.5f);
+    }
+
+    private void bump(Player k, int now) {
+        stopSawSounds();
+        k.setVelocity(sawDir.clone().multiply(-0.25).setY(0.05));
+        saw = Saw.BUMP;
+        sawUntil = now + 50;
+        k.setWalkSpeed(0f);
+        customOn(k, "power.saw_bump", 2f, 1f);
+        Location look = k.getLocation();
+        look.setPitch(Math.max(-50f, look.getPitch() - 20f));
+        k.teleport(look);
+        notice(k, text("부딪혔습니다", NamedTextColor.GRAY));
+        ctx.debug("전기톱 부딪힘");
+    }
+
+    private void sawHit(Player k, Player victim, Survivor v, int now) {
+        endSprint(k, now, 40);
+        customOn(victim, "power.saw_hit", 2f, 1f);
+        Particle.DustOptions blood = new Particle.DustOptions(Color.fromRGB(150, 0, 0), 1.6f);
+        victim.getWorld().spawnParticle(Particle.DUST, victim.getLocation().add(0, 1, 0), 40, 0.4, 0.5, 0.4, 0, blood);
+        flash(victim);
+        checks.remove(v.id);
+        down(victim, v);
+        ctx.event("전기톱: " + v.name + " 빈사");
+    }
+
+    /** 바로 빈사로 (전기톱, 두 번째 공격). */
+    private void down(Player victim, Survivor v) {
+        v.state = State.DYING;
+        v.heal = 0;
+        victim.removePotionEffect(PotionEffectType.SPEED);
+        victim.setPose(Pose.SWIMMING, true);
+        victim.setWalkSpeed(0.03f);
+        broadcast(text(v.name + " 님이 쓰러졌습니다", NamedTextColor.RED));
+    }
+
+    // ------------------------------------------------------------------ 연습용 살인마 봇
+
+    private org.bukkit.entity.Husk bot;
+    private Difficulty difficultyBefore;
+    private int botStunUntil;
+    private int botHitReady;
+    private int botWanderAt;
+    private final Map<UUID, Integer> botIgnore = new HashMap<>();
+    private final Map<UUID, Integer> botDowned = new HashMap<>();
+
+    /** 혼자 시험할 때 쫓아오는 살인마. 원작 규칙대로 때리고, 판자에 기절하고, 공포 반경과 추격 음악도 난다. */
+    void enableBot() {
+        Location at = arena.location(Arena.Kind.KILLER);
+        if (at == null) {
+            return;
+        }
+        difficultyBefore = world.getDifficulty();
+        if (difficultyBefore == Difficulty.PEACEFUL) {
+            world.setDifficulty(Difficulty.EASY); // 평화로움에서는 몹이 바로 사라진다
+        }
+        bot = ctx.track(world.spawn(at, org.bukkit.entity.Husk.class, h -> {
+            h.setAdult();
+            h.setSilent(true);
+            h.setPersistent(false);
+            h.setRemoveWhenFarAway(false);
+            h.setCanPickupItems(false);
+            h.customName(text("연습 살인마", NamedTextColor.RED));
+            h.setCustomNameVisible(false);
+            org.bukkit.inventory.EntityEquipment eq = h.getEquipment();
+            eq.setHelmet(Models.outfit(EquipmentSlot.HEAD));
+            eq.setChestplate(Models.outfit(EquipmentSlot.CHEST));
+            eq.setLeggings(Models.outfit(EquipmentSlot.LEGS));
+            eq.setBoots(Models.outfit(EquipmentSlot.FEET));
+            eq.setItemInMainHand(Models.tool("killer_weapon", "식칼", false));
+            eq.setItemInOffHand(Models.tool("killer_saw", "전기톱", false));
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                try {
+                    eq.setDropChance(slot, 0f);
+                } catch (IllegalArgumentException ignored) {
+                    // 몸통 슬롯 등은 건너뛴다
+                }
+            }
+            setBase(h, org.bukkit.attribute.Attribute.SCALE, s.killerScale());
+            setBase(h, org.bukkit.attribute.Attribute.MOVEMENT_SPEED, 0.29);
+            setBase(h, org.bukkit.attribute.Attribute.FOLLOW_RANGE, 26);
+            setBase(h, org.bukkit.attribute.Attribute.ATTACK_DAMAGE, 0.5);
+        }));
+        broadcast(text("연습 살인마가 나타났습니다. 판자로 기절시키고, 쓰러지면 4초 뒤 다시 일어납니다.",
+                NamedTextColor.GRAY));
+    }
+
+    private static void setBase(org.bukkit.entity.LivingEntity e, org.bukkit.attribute.Attribute attribute, double value) {
+        org.bukkit.attribute.AttributeInstance a = e.getAttribute(attribute);
+        if (a != null) {
+            a.setBaseValue(value);
+        }
+    }
+
+    /** 공포 반경과 추격의 기준이 되는 살인마: 사람 살인마, 없으면 봇. */
+    private org.bukkit.entity.LivingEntity hunter() {
+        Player k = killerPlayer();
+        if (k != null) {
+            return k;
+        }
+        return bot != null && bot.isValid() ? bot : null;
+    }
+
+    private void tickBot(int now) {
+        if (bot == null || !bot.isValid()) {
+            return;
+        }
+        if (botStunUntil > 0) {
+            if (now < botStunUntil) {
+                if (now % 4 == 0) {
+                    world.spawnParticle(Particle.CRIT, bot.getEyeLocation().add(0, 0.5, 0), 4, 0.3, 0.1, 0.3, 0.05);
+                }
+                return;
+            }
+            botStunUntil = 0;
+            bot.setAI(true);
+        }
+        // 쓰러뜨린 생존자는 4초 뒤 일으켜 세우고 10초 동안 쫓지 않는다 (연습용)
+        for (Map.Entry<UUID, Integer> e : new ArrayList<>(botDowned.entrySet())) {
+            Survivor v = survivors.get(e.getKey());
+            Player p = Bukkit.getPlayer(e.getKey());
+            if (v == null || p == null || v.state != State.DYING) {
+                botDowned.remove(e.getKey());
+                continue;
+            }
+            if (now - e.getValue() >= 80) {
+                botDowned.remove(e.getKey());
+                v.state = State.INJURED;
+                v.heal = 0;
+                p.setPose(Pose.STANDING, false);
+                p.setWalkSpeed(WALK);
+                botIgnore.put(v.id, now + 200);
+                notice(p, text("연습: 다시 일어났습니다", NamedTextColor.GREEN));
+            }
+        }
+        org.bukkit.entity.LivingEntity target = bot.getTarget();
+        if (target instanceof Player tp) {
+            Survivor v = survivors.get(tp.getUniqueId());
+            if (v == null || !chaseable(v) || botIgnore.getOrDefault(v.id, 0) > now) {
+                bot.setTarget(null);
+                target = null;
+            }
+        } else if (target != null) {
+            bot.setTarget(null);
+            target = null;
+        }
+        if (target == null && now % 10 == 0) {
+            Player best = null;
+            double bestDistance = 24 * 24;
+            for (Survivor v : survivors.values()) {
+                Player p = Bukkit.getPlayer(v.id);
+                if (p == null || !chaseable(v) || botIgnore.getOrDefault(v.id, 0) > now || !p.getWorld().equals(world)) {
+                    continue;
+                }
+                double d = p.getLocation().distanceSquared(bot.getLocation());
+                if (d < bestDistance && bot.hasLineOfSight(p)) {
+                    bestDistance = d;
+                    best = p;
+                }
+            }
+            if (best != null) {
+                bot.setTarget(best);
+            } else if (now >= botWanderAt && !gens.isEmpty()) {
+                // 아무도 안 보이면 발전기를 돌아다닌다
+                Spot g = gens.get(ThreadLocalRandom.current().nextInt(gens.size()));
+                bot.getPathfinder().moveTo(g.center(), 1.0);
+                botWanderAt = now + 200;
+            }
+        }
+    }
+
+    private void botHit(Player victim, Survivor v) {
+        int now = now();
+        if (now < botHitReady || now < botStunUntil || !chaseable(v) || botIgnore.getOrDefault(v.id, 0) > now) {
+            return;
+        }
+        int cooldown = (int) Math.round(s.hitCooldown() * 20);
+        botHitReady = now + cooldown;
+        checks.remove(v.id);
+        bot.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
+        victim.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 1, false, false));
+        sound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 0.8f);
+        flash(victim);
+        if (v.state == State.HEALTHY) {
+            v.state = State.INJURED;
+            v.heal = 0;
+        } else {
+            down(victim, v);
+            botDowned.put(v.id, now);
+            bot.setTarget(null);
+        }
+    }
+
+    private void stunBot(Location pallet) {
+        if (bot == null || !bot.isValid() || flat(bot.getLocation(), pallet) > 1.7 * 1.7) {
+            return;
+        }
+        botStunUntil = now() + (int) Math.round(s.palletStunSeconds() * 20);
+        bot.setAI(false);
+        bot.setTarget(null);
+        sound(bot.getLocation(), Sound.ITEM_SHIELD_BREAK, 1.6f, 0.6f);
+        world.spawnParticle(Particle.CRIT, bot.getEyeLocation(), 25, 0.4, 0.3, 0.4, 0.2);
+    }
+
     void onDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim) || !involves(victim.getUniqueId())) {
             return;
         }
         event.setCancelled(true);
+        if (event instanceof EntityDamageByEntityEvent fromBot && bot != null && fromBot.getDamager().equals(bot)) {
+            Survivor v = survivors.get(victim.getUniqueId());
+            if (v != null) {
+                botHit(victim, v);
+            }
+            return;
+        }
         if (event instanceof EntityDamageByEntityEvent byEntity
                 && byEntity.getDamager() instanceof Player attacker
-                && attacker.getUniqueId().equals(killer) && !stunned()) {
+                && attacker.getUniqueId().equals(killer) && !stunned() && !sawBusy()) {
             Survivor v = survivors.get(victim.getUniqueId());
             if (v != null) {
                 hit(attacker, victim, v);
@@ -1969,7 +2364,9 @@ final class Match {
             }
             Component bar = null;
             if (id.equals(killer)) {
-                if (killerHoldKey != null) {
+                if (saw == Saw.REV) {
+                    bar = Hud.progress("kick", sawTicks / (double) SAW_REV, NamedTextColor.RED);
+                } else if (killerHoldKey != null) {
                     double needed = killerHoldKey.startsWith("gen:") ? s.kickSeconds() : s.palletBreakSeconds();
                     bar = Hud.progress("kick", killerHoldTicks / (needed * 20), NamedTextColor.RED);
                 }

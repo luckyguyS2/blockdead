@@ -178,5 +178,37 @@
     "attenuation_distance": 48
    }
   ]
+ },
+ "power.saw_rev": {
+  "sounds": [
+   {
+    "name": "blockdead:power/saw_rev",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "power.saw_run": {
+  "sounds": [
+   {
+    "name": "blockdead:power/saw_run",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "power.saw_hit": {
+  "sounds": [
+   {
+    "name": "blockdead:power/saw_hit",
+    "attenuation_distance": 32
+   }
+  ]
+ },
+ "power.saw_bump": {
+  "sounds": [
+   {
+    "name": "blockdead:power/saw_bump",
+    "attenuation_distance": 32
+   }
+  ]
  }
 }
