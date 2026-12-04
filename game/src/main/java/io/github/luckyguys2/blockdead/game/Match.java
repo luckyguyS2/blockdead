@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -225,6 +226,12 @@ final class Match {
     private final Map<UUID, Boolean> using = new HashMap<>();
     /** 지금 손에 쥐여 준 아이템 종류 (같은 걸 매 틱 다시 보내지 않으려고). */
     private final Map<UUID, String> handItem = new HashMap<>();
+    /** 화면 왼쪽 HUD (투명한 보스바의 글자 자리에 그린다). */
+    private final BossBar board = BossBar.bossBar(Component.empty(), 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
+    /** 화면 가장자리 붉은 정도: 0 없음, 1 부상, 2 빈사, 3 피격 순간. */
+    private final Map<UUID, Integer> tintLevel = new HashMap<>();
+    private final Map<UUID, Integer> flashUntil = new HashMap<>();
+    private org.bukkit.scoreboard.Team hookedTeam;
     private final Map<UUID, Move> moves = new HashMap<>();
     private final Deque<Mark> marks = new ArrayDeque<>();
     private final List<Mark> alerts = new ArrayList<>();
@@ -343,13 +350,11 @@ final class Match {
             if (side.getBlock().getType().isAir()) {
                 change(side, Material.BARRIER);
             }
-            g.label = label(g.block);
             g.model = Models.spawn(ctx, g.center(), "generator", yaw, 1f);
             g.target = g.center().add(Math.cos(yaw) * 0.5, 0.3, -Math.sin(yaw) * 0.5);
             g.frame = "generator";
         }
         for (Spot g : gates) {
-            g.label = label(g.block);
             g.model = Models.spawn(ctx, g.center(), "exit_switch", facing(g.block), 1f);
         }
         for (Location hook : hooks) {
@@ -362,7 +367,19 @@ final class Match {
         for (Locker locker : lockers) {
             locker.model = Models.spawn(ctx, locker.block.clone().add(0.5, 0.5, 0.5), "locker", locker.angle, 1.02f);
         }
-        updateLabels();
+        org.bukkit.scoreboard.Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
+        hookedTeam = main.getTeam("bd_hooked");
+        if (hookedTeam == null) {
+            hookedTeam = main.registerNewTeam("bd_hooked");
+        }
+        hookedTeam.color(NamedTextColor.RED);
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                p.showBossBar(board);
+            }
+        }
+        updateBoard();
         ticker = ctx.runTimer(this::tick, 1L, 1L);
         broadcast(text("경기 시작! 살인마: " + killerName + " / 발전기 " + gens.size() + "개 중 "
                 + required + "개 수리", NamedTextColor.GOLD));
@@ -436,6 +453,9 @@ final class Match {
         lockers.forEach(l -> remove(l.model));
         changed.forEach((at, data) -> at.getBlock().setBlockData(data, false));
         changed.clear();
+        if (hookedTeam != null) {
+            hookedTeam.getEntries().forEach(hookedTeam::removeEntry);
+        }
         ctx.event("경기 종료: " + reason + " (탈출 " + escaped + ", 사망 " + dead + ")");
         onFinish.run();
     }
@@ -454,6 +474,9 @@ final class Match {
             p.setSpectatorTarget(null);
         }
         clearEffects(p);
+        p.hideBossBar(board);
+        p.setWorldBorder(null);
+        unglow(p);
         removeModifier(p, "camera_distance", cameraKey);
         removeModifier(p, "jump_strength", noJumpKey);
         PlayerSnapshot snapshot = snapshots.remove(p.getUniqueId());
@@ -503,9 +526,12 @@ final class Match {
                 }
             }
         }
-        if (now % 10 == 0) {
-            updateLabels();
-            hud();
+        if (now % 5 == 0) {
+            updateBoard();
+        }
+        if (now % 2 == 0) {
+            hud(now);
+            tint(now);
         }
         if (!practice && survivors.values().stream().noneMatch(v -> v.state.alive())) {
             long escaped = survivors.values().stream().filter(v -> v.state == State.ESCAPED).count();
@@ -798,6 +824,7 @@ final class Match {
                 v.heal = 0;
                 v.hook = -1;
                 removeModifier(p, "jump_strength", jumpKey);
+                unglow(p);
                 p.setWalkSpeed(WALK);
                 p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1, false, false));
                 broadcast(text(rescuers.iterator().next().getName() + " 님이 " + v.name
@@ -1227,6 +1254,13 @@ final class Match {
         ctx.event("발전기 완료 " + doneCount + "/" + required);
         if (doneCount >= required && !powered) {
             powered = true;
+            // 전원이 들어온 탈출구 레버는 벽 너머로도 노랗게 보인다.
+            for (Spot gate : gates) {
+                if (gate.model != null) {
+                    gate.model.setGlowColorOverride(Color.fromRGB(255, 200, 60));
+                    gate.model.setGlowing(true);
+                }
+            }
             for (UUID id : snapshots.keySet()) {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {
@@ -1251,6 +1285,7 @@ final class Match {
         attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, cooldown, 2, false, false));
         victim.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 1, false, false));
         sound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 0.8f);
+        flash(victim);
         if (v.state == State.HEALTHY) {
             v.state = State.INJURED;
             v.heal = 0;
@@ -1303,6 +1338,8 @@ final class Match {
         target.teleport(spot);
         target.setWalkSpeed(0f);
         addModifier(target, "jump_strength", jumpKey, -10);
+        // 원작처럼 갈고리에 걸린 동료는 벽 너머로도 빨갛게 보인다.
+        glow(target);
         sound(spot, Sound.ENTITY_IRON_GOLEM_DAMAGE, 1.5f, 0.5f);
         broadcast(text(v.name + " 님이 갈고리에 걸렸습니다 (" + v.hookStage + "단계)", NamedTextColor.RED));
         ctx.event("갈고리: " + v.name + " " + v.hookStage + "단계");
@@ -1342,6 +1379,7 @@ final class Match {
         v.state = State.DEAD;
         checks.remove(v.id);
         if (p != null) {
+            unglow(p);
             clearEffects(p);
             p.setGameMode(GameMode.SPECTATOR);
             p.showTitle(Title.title(text("사망", NamedTextColor.DARK_RED), text(reason, NamedTextColor.GRAY)));
@@ -1497,27 +1535,132 @@ final class Match {
 
     // ------------------------------------------------------------------ 표시
 
-    private void hud() {
-        int left = Math.max(0, required - doneCount);
-        String gensText = powered ? "탈출구를 여세요" : "발전기 " + left + "개 남음";
-        String collapse = collapseLeft >= 0 ? " | 붕괴 " + (int) Math.ceil(collapseLeft) + "초" : "";
-        long alive = survivors.values().stream().filter(v -> v.state.alive()).count();
+    /** 왼쪽 HUD: 발전기 수와 생존자 상태. */
+    private void updateBoard() {
+        List<Hud.Row> rows = new ArrayList<>();
+        for (Survivor v : survivors.values()) {
+            Hud.Icon icon = switch (v.state) {
+                case HEALTHY -> Hud.Icon.HEALTHY;
+                case INJURED -> Hud.Icon.INJURED;
+                case DYING -> Hud.Icon.DYING;
+                case CARRIED -> Hud.Icon.CARRIED;
+                case HOOKED -> Hud.Icon.HOOKED;
+                case DEAD -> Hud.Icon.DEAD;
+                case ESCAPED -> Hud.Icon.ESCAPED;
+            };
+            rows.add(new Hud.Row(v.name, icon, v.hookStage));
+        }
+        board.name(Hud.board(rows, Math.max(0, required - doneCount), powered));
+    }
+
+    /** 아래 액션바: 작업 중이면 진행 막대, 아니면 상태 안내. */
+    private void hud(int now) {
         for (UUID id : snapshots.keySet()) {
             Player p = Bukkit.getPlayer(id);
-            if (p == null || checks.containsKey(id) || (id.equals(killer) && killerHoldKey != null)) {
+            if (p == null) {
+                continue;
+            }
+            if (id.equals(killer)) {
+                if (killerHoldKey != null) {
+                    double needed = killerHoldKey.startsWith("gen:") ? s.kickSeconds() : s.palletBreakSeconds();
+                    p.sendActionBar(Hud.progress("kick", killerHoldTicks / (needed * 20), NamedTextColor.RED));
+                } else if (carried != null) {
+                    p.sendActionBar(text(nearestHook(p) >= 0 ? "우클릭: 갈고리에 걸기" : "갈고리로 데려가세요",
+                            NamedTextColor.GRAY));
+                }
                 continue;
             }
             Survivor v = survivors.get(id);
-            String line;
-            if (id.equals(killer)) {
-                line = gensText + " | 남은 생존자 " + alive + "명" + (carried != null ? " | 갈고리로 가세요" : "");
-            } else if (v == null || !v.state.alive()) {
-                line = gensText + collapse;
-            } else {
-                line = gensText + " | " + (v.locker >= 0 ? "로커" : v.state.label) + stateDetail(v) + collapse;
+            if (v == null || !v.state.alive()) {
+                continue;
             }
-            p.sendActionBar(text(line, NamedTextColor.WHITE));
+            Component bar = activity(v, now);
+            if (bar != null) {
+                p.sendActionBar(bar);
+            } else if (now % 10 == 0 && !stateDetail(v).isEmpty()) {
+                p.sendActionBar(text(v.state.label + stateDetail(v), NamedTextColor.GRAY));
+            }
         }
+    }
+
+    /** 지금 하고 있는 일의 진행 막대. 없으면 null. */
+    private Component activity(Survivor v, int now) {
+        if (v.state == State.HOOKED) {
+            return Hud.progress("hook", v.stageLeft / s.hookPhase(), NamedTextColor.RED);
+        }
+        String key = active(holds.get(v.id), now);
+        if (key == null || !v.active()) {
+            return null;
+        }
+        if (key.startsWith("gen:")) {
+            Spot g = gens.get(Integer.parseInt(key.substring(4)));
+            return g.done ? null : Hud.progress("gen", g.progress / s.repairSeconds(), NamedTextColor.WHITE);
+        }
+        if (key.startsWith("gate:")) {
+            Spot g = gates.get(Integer.parseInt(key.substring(5)));
+            return powered && !g.done ? Hud.progress("gate", g.progress / s.gateSeconds(), NamedTextColor.GOLD) : null;
+        }
+        if (key.startsWith("player:")) {
+            Survivor other = survivors.get(UUID.fromString(key.substring(7)));
+            if (other == null) {
+                return null;
+            }
+            if (other.state == State.HOOKED) {
+                return Hud.progress("rescue", other.rescue / s.rescueSeconds(), NamedTextColor.WHITE);
+            }
+            if (other.state == State.INJURED || other.state == State.DYING) {
+                return Hud.progress("heal", other.heal / s.healSeconds(), NamedTextColor.WHITE);
+            }
+        }
+        return null;
+    }
+
+    /** 부상, 빈사, 피격 때 화면 가장자리를 붉게. 개인 월드 경계의 경고 효과를 쓴다. */
+    private void tint(int now) {
+        for (Survivor v : survivors.values()) {
+            Player p = Bukkit.getPlayer(v.id);
+            if (p == null) {
+                continue;
+            }
+            int level = now < flashUntil.getOrDefault(v.id, 0) ? 3
+                    : v.state == State.DYING || v.state == State.CARRIED || v.state == State.HOOKED ? 2
+                    : v.state == State.INJURED ? 1 : 0;
+            if (level == tintLevel.getOrDefault(v.id, 0)) {
+                continue;
+            }
+            tintLevel.put(v.id, level);
+            if (level == 0) {
+                p.setWorldBorder(null);
+                continue;
+            }
+            org.bukkit.WorldBorder border = Bukkit.createWorldBorder();
+            border.setCenter(p.getLocation());
+            border.setSize(1000);
+            border.setWarningDistance(switch (level) {
+                case 1 -> 560;
+                case 2 -> 900;
+                default -> 2500;
+            });
+            p.setWorldBorder(border);
+        }
+    }
+
+    private void flash(Player p) {
+        flashUntil.put(p.getUniqueId(), now() + 8);
+    }
+
+    private void glow(Player p) {
+        if (hookedTeam != null) {
+            hookedTeam.addEntry(p.getName());
+        }
+        p.setGlowing(true);
+    }
+
+    private void unglow(Player p) {
+        if (hookedTeam != null && hookedTeam.hasEntry(p.getName())) {
+            hookedTeam.removeEntry(p.getName());
+        }
+        p.setGlowing(false);
     }
 
     private String stateDetail(Survivor v) {

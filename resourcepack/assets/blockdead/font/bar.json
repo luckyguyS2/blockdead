@@ -1,0 +1,76 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/fill.png",
+   "ascent": 5,
+   "height": 6,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/empty.png",
+   "ascent": 5,
+   "height": 6,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/gen.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/heal.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/gate.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/rescue.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/kick.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/bar/hook.png",
+   "ascent": 8,
+   "height": 11,
+   "chars": [
+    ""
+   ]
+  }
+ ]
+}

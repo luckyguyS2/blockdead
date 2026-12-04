@@ -1,0 +1,180 @@
+"""HUD 그림과 글꼴 (보스바 글자 자리에 그린다).
+
+    python3 tools/make_hud.py
+
+- 보스바(흰색) 막대 그림을 투명하게 바꿔 글자만 보이게 한다.
+- 보스바 글자는 화면 위 가운데가 기준이다. 공백 글자(음수 폭 포함)로 좌우를 옮기고,
+  글자마다 ascent 를 다르게 한 글꼴로 위아래 줄을 정한다.
+- 이름은 마인크래프트 기본 ascii 그림을 줄마다 다른 높이로 다시 등록해 쓴다.
+"""
+import json
+import pathlib
+
+from PIL import Image, ImageDraw
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent / "resourcepack" / "assets"
+BD = ROOT / "blockdead"
+
+# 화면 위에서부터의 높이 (GUI 픽셀). 보스바 글자는 y=3 쯤에 그려진다.
+TEXT_TOP = 3
+GEN_ROW_TOP = 74
+SURVIVOR_ROW_TOP = [100, 126, 152, 178]
+ICON_HEIGHT = 18
+IMG = 36
+
+ICONS = ["healthy", "injured", "dying", "carried", "hooked", "dead", "escaped", "locker",
+         "stage_0", "stage_1", "stage_2", "generator", "frame"]
+SPACE_POS, SPACE_NEG = 0xE400, 0xE410
+ICON_BASE = 0xE300          # + 줄*16 + 아이콘 번호, 줄 0~3 생존자, 4 발전기
+BAR = {"fill": 0xE500, "empty": 0xE501, "gen": 0xE510, "heal": 0xE511, "gate": 0xE512, "rescue": 0xE513,
+       "kick": 0xE514, "hook": 0xE515}
+
+WHITE, RED, DARK = (240, 240, 240, 255), (200, 30, 30, 255), (20, 20, 22, 230)
+
+
+def canvas():
+    img = Image.new("RGBA", (IMG, IMG), (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img)
+
+
+def finish(img):
+    # 글자 폭이 그림 끝까지로 고정되도록 오른쪽 위에 거의 투명한 점 (스킬 체크 원과 같은 이유)
+    img.putpixel((IMG - 1, 0), (255, 255, 255, 1))
+    return img
+
+
+def frame(d, color=(150, 150, 150, 255)):
+    d.polygon([(18, 1), (35, 18), (18, 35), (1, 18)], fill=DARK, outline=color, width=2)
+
+
+def person(d, color, x=18, y=10, lying=False):
+    if lying:
+        d.ellipse([7, 18, 13, 24], fill=color)
+        d.rounded_rectangle([12, 19, 29, 25], 3, fill=color)
+        return
+    d.ellipse([x - 4, y - 1, x + 4, y + 7], fill=color)
+    d.rounded_rectangle([x - 8, y + 8, x + 8, y + 18], 4, fill=color)
+
+
+def icon(name):
+    img, d = canvas()
+    if name == "healthy":
+        frame(d); person(d, WHITE)
+    elif name == "injured":
+        frame(d, (200, 80, 60, 255)); person(d, WHITE)
+        d.line([(10, 26), (26, 10)], fill=RED, width=3)
+    elif name == "dying":
+        frame(d, RED); person(d, (230, 200, 200, 255), lying=True)
+        d.line([(12, 9), (24, 9)], fill=RED, width=2); d.line([(18, 4), (18, 14)], fill=RED, width=2)
+    elif name == "carried":
+        frame(d, RED); person(d, (230, 200, 200, 255), lying=True)
+        d.polygon([(18, 4), (12, 11), (24, 11)], fill=RED)
+    elif name == "hooked":
+        frame(d, RED)
+        d.line([(18, 6), (18, 18)], fill=WHITE, width=3)
+        d.arc([10, 14, 26, 30], 0, 180, fill=WHITE, width=3)
+        d.polygon([(10, 22), (8, 16), (13, 19)], fill=WHITE)
+    elif name == "dead":
+        frame(d, (90, 90, 90, 255))
+        d.ellipse([9, 7, 27, 24], fill=(210, 210, 210, 255))
+        d.rectangle([13, 22, 23, 29], fill=(210, 210, 210, 255))
+        d.ellipse([12, 12, 17, 17], fill=DARK); d.ellipse([19, 12, 24, 17], fill=DARK)
+        d.line([(15, 25), (15, 29)], fill=DARK); d.line([(18, 25), (18, 29)], fill=DARK); d.line([(21, 25), (21, 29)], fill=DARK)
+    elif name == "escaped":
+        frame(d, (90, 180, 90, 255))
+        d.rectangle([9, 8, 21, 28], outline=WHITE, width=2)
+        d.polygon([(16, 18), (24, 12), (24, 15), (29, 15), (29, 21), (24, 21), (24, 24)], fill=(120, 220, 120, 255))
+    elif name == "locker":
+        frame(d); d.rectangle([12, 6, 24, 30], outline=WHITE, width=2)
+        for y in (10, 13, 16):
+            d.line([(15, y), (21, y)], fill=WHITE)
+    elif name.startswith("stage_"):
+        n = int(name[-1])
+        for i in range(2):
+            color = RED if i < n else (80, 80, 80, 255)
+            d.rectangle([4 + i * 15, 14, 16 + i * 15, 22], fill=color)
+    elif name == "generator":
+        d.rectangle([5, 14, 31, 30], fill=(170, 70, 50, 255), outline=(40, 30, 30, 255), width=2)
+        d.rectangle([9, 18, 27, 26], fill=(60, 40, 35, 255))
+        for i, x in enumerate((10, 16, 22)):
+            d.rectangle([x, 6 if i % 2 else 9, x + 4, 14], fill=(200, 200, 205, 255))
+        d.line([(28, 14), (28, 3)], fill=(90, 90, 95, 255), width=3)
+    elif name == "frame":
+        frame(d)
+    return finish(img)
+
+
+def bar_glyph(kind):
+    if kind in ("fill", "empty"):
+        img = Image.new("RGBA", (3, 6), WHITE if kind == "fill" else (60, 60, 64, 220))
+        return img
+    img, d = canvas()
+    if kind == "gen":
+        return icon("generator")
+    if kind == "heal":
+        d.rectangle([14, 6, 22, 30], fill=WHITE); d.rectangle([6, 14, 30, 22], fill=WHITE)
+    elif kind == "gate":
+        d.rectangle([8, 6, 28, 30], outline=WHITE, width=3); d.rectangle([16, 12, 20, 22], fill=(240, 200, 60, 255))
+    elif kind == "rescue":
+        return icon("hooked")
+    elif kind == "kick":
+        d.polygon([(6, 28), (18, 4), (30, 28)], outline=RED, width=3); d.line([(18, 12), (18, 21)], fill=RED, width=3)
+    elif kind == "hook":
+        return icon("hooked")
+    return finish(img)
+
+
+def bitmap(file, char, ascent, height):
+    return {"type": "bitmap", "file": file, "ascent": ascent, "height": height, "chars": [chr(char)]}
+
+
+ASCII_ROWS = ["\u0000" * 16, "\u0000" * 16,
+              " !\"#$%&'()*+,-./", "0123456789:;<=>?", "@ABCDEFGHIJKLMNO", "PQRSTUVWXYZ[\\]^_",
+              "`abcdefghijklmno", "pqrstuvwxyz{|}~\u0000"] + ["\u0000" * 16] * 8
+
+
+def ascent_for(top):
+    return 7 + TEXT_TOP - top
+
+
+def save(img, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path)
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    for name in ICONS:
+        save(icon(name), BD / "textures" / "font" / "hud" / f"{name}.png")
+    rows = SURVIVOR_ROW_TOP + [GEN_ROW_TOP]
+    providers = [{"type": "space", "advances": {
+        **{chr(SPACE_POS + k): 2 ** k for k in range(10)},
+        **{chr(SPACE_NEG + k): -(2 ** k) for k in range(10)},
+    }}]
+    for r, top in enumerate(rows):
+        for i, name in enumerate(ICONS):
+            providers.append(bitmap(f"blockdead:font/hud/{name}.png", ICON_BASE + r * 16 + i, ascent_for(top), ICON_HEIGHT))
+        # 줄마다 이름 글꼴: 아이콘 가운데에 맞춘다
+        write(BD / "font" / f"hud_text{r}.json", {"providers": [
+            {"type": "bitmap", "file": "minecraft:font/ascii.png", "ascent": ascent_for(top + 5), "height": 8,
+             "chars": ASCII_ROWS}]})
+    write(BD / "font" / "hud.json", {"providers": providers})
+    bar = []
+    for kind, char in BAR.items():
+        img = bar_glyph(kind)
+        save(img, BD / "textures" / "font" / "bar" / f"{kind}.png")
+        small = kind in ("fill", "empty")
+        bar.append(bitmap(f"blockdead:font/bar/{kind}.png", char, 5 if small else 8, 6 if small else 11))
+    write(BD / "font" / "bar.json", {"providers": bar})
+    # 흰색 보스바 막대를 투명하게 (글자만 보이게)
+    for part in ("white_background", "white_progress"):
+        save(Image.new("RGBA", (182, 5), (0, 0, 0, 0)), ROOT / "minecraft" / "textures" / "gui" / "sprites" / "boss_bar" / f"{part}.png")
+    sheet = Image.new("RGBA", (IMG * len(ICONS), IMG), (60, 70, 90, 255))
+    for i, name in enumerate(ICONS):
+        sheet.alpha_composite(icon(name), (i * IMG, 0))
+    sheet.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST).save("/tmp/hud_icons.png")
+    print("ok", len(providers))
