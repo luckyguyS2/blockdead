@@ -106,6 +106,18 @@ final class Match {
         int wiggleUntil;
         /** 2단계에서 놓친 스킬 체크 수 (원작: 최대 3번까지 20초씩 줄어든다). */
         int struggleFails;
+        /** 상태 이상: 노출(한 대에 쓰러짐)이 끝나는 틱, 깊은 상처 남은 초(0 이면 없음), 상처 꿰매기 진행. */
+        int exposedUntil;
+        double deepWound;
+        double mend;
+        /** 들고 있는 아이템과 남은 사용량(초). */
+        Item item;
+        double charges;
+        boolean lightOn;
+        double blindAim;
+        /** 내면의 힘: 토템을 정화했다, 로커에서 치료되는 틱. */
+        boolean innerReady;
+        int innerAt;
         double stageLeft;
         double bleedLeft;
         double heal;
@@ -443,6 +455,7 @@ final class Match {
             p.showTitle(Title.title(text("생존자", NamedTextColor.GREEN),
                     text("발전기 " + required + "개를 고치고 탈출하세요", NamedTextColor.GRAY)));
         }
+        placeProps();
         Player k = killerPlayer();
         if (k != null) {
             prepare(k, killerSpawns.get(ThreadLocalRandom.current().nextInt(killerSpawns.size())), true);
@@ -691,6 +704,7 @@ final class Match {
             tickSurvivor(v, now);
         }
         tickGates();
+        tickProps(now);
         tickSkillChecks(now);
         tickHeartbeats(now);
         redStain(now);
@@ -741,6 +755,11 @@ final class Match {
                 setHand(p, killerMotion != null && now < killerMotionUntil ? "killer_saw:" + killerMotion : "killer_saw");
                 Survivor pick = carried == null && !busy ? aimedDyingBot(p) : null;
                 sawHeld = raised && key == null && !canHook && carried == null && pick == null;
+                if (raised && !was && hatchOpen && hatchAt != null && carried == null
+                        && p.getLocation().distanceSquared(hatchAt.clone().add(0.5, 0, 0.5)) <= 2.6 * 2.6) {
+                    closeHatch(p);
+                    continue;
+                }
                 if (raised && !was && pick != null && !stunned() && !sawBusy()) {
                     carryBot(p, pick);
                     continue;
@@ -840,6 +859,22 @@ final class Match {
                 best = "gen:" + i;
             }
         }
+        for (int i = 0; i < totems.size(); i++) {
+            Totem t = totems.get(i);
+            double score = t.broken ? Double.NEGATIVE_INFINITY : aim(eye, t.at.clone().add(0.5, 0.8, 0.5), 2.6);
+            if (score > bestScore) {
+                bestScore = score;
+                best = "totem:" + i;
+            }
+        }
+        for (int i = 0; i < chests.size(); i++) {
+            Chest c = chests.get(i);
+            double score = c.opened ? Double.NEGATIVE_INFINITY : aim(eye, c.at.clone().add(0.5, 0.5, 0.5), 2.6);
+            if (score > bestScore) {
+                bestScore = score;
+                best = "chest:" + i;
+            }
+        }
         for (int i = 0; powered && i < gates.size(); i++) {
             Spot g = gates.get(i);
             double score = g.done ? Double.NEGATIVE_INFINITY : aim(eye, g.center(), 2.6);
@@ -933,6 +968,14 @@ final class Match {
                 g.regressing = false;
                 boolean proven = repairers.size() >= 2 && repairers.stream().anyMatch(p -> has(p.getUniqueId(), Perk.PROVE_THYSELF));
                 g.progress += rate(workers) * (proven ? 1.15 : 1) * DT;
+                // 공구상자: 들고 고치는 사람마다 50% 더 (사용량이 줄어든다)
+                for (Player rp : repairers) {
+                    Survivor rv = survivors.get(rp.getUniqueId());
+                    if (rv != null && rv.item == Item.TOOLBOX && rv.charges > 0) {
+                        g.progress += rate(1) * 0.5 * DT;
+                        rv.charges -= DT;
+                    }
+                }
                 repairers.forEach(p -> maybeSkillCheck(p, "gen:" + gens.indexOf(g), now));
                 repairers.forEach(p -> {
                     Survivor rv = survivors.get(p.getUniqueId());
@@ -943,6 +986,12 @@ final class Match {
                 });
                 if (g.progress >= s.repairSeconds()) {
                     completeGenerator(g);
+                }
+            } else if (ruinActive() && g.progress > 0 && !g.regressing) {
+                // 저주: 폐허 — 아무도 고치지 않는 발전기는 저절로 되돌아간다
+                g.progress = Math.max(0, g.progress - s.regression() * DT);
+                if (now % 30 == 0) {
+                    sputter(g);
                 }
             } else if (g.regressing) {
                 if (now % 16 == 0) {
@@ -1694,6 +1743,11 @@ final class Match {
             return;
         }
         Location at = p.getLocation();
+        if (!isKiller && hatchOpen && hatchAt != null && flat(at, hatchAt.clone().add(0.5, 0, 0.5)) <= 1.3 * 1.3
+                && Math.abs(at.getY() - hatchAt.getY()) < 1.2 && v != null && v.active()) {
+            escapeBy(v, p, "해치");
+            return;
+        }
         if (!isKiller) {
             for (Pallet pallet : pallets) {
                 if (!pallet.down && !pallet.broken && flat(at, pallet.center()) <= 1.8 * 1.8) {
@@ -1861,6 +1915,9 @@ final class Match {
         }
         locker.hidden = v.id;
         v.locker = index;
+        if (v.innerReady && v.state == State.INJURED) {
+            v.innerAt = now() + 200;
+        }
         checks.remove(v.id);
         p.setGameMode(GameMode.SPECTATOR);
         p.teleport(locker.block.clone().add(0.5, 0, 0.5));
@@ -1946,6 +2003,7 @@ final class Match {
         ctx.event("발전기 완료 " + doneCount + "/" + required);
         if (doneCount >= required && !powered) {
             powered = true;
+            startNoed();
             for (Survivor v : survivors.values()) {
                 Player p = Bukkit.getPlayer(v.id);
                 if (p == null || !has(v.id, Perk.ADRENALINE)) {
@@ -2068,13 +2126,15 @@ final class Match {
         if (killerHas(Perk.SLOPPY_BUTCHER)) {
             v.mangled = true;
         }
-        if (v.state == State.HEALTHY) {
+        if (v.state == State.HEALTHY && !exposed(v, now)) {
             v.state = State.INJURED;
             v.heal = 0;
             ctx.event("공격: " + v.name + " 부상");
         } else if (v.protectedUntil > now) {
+            // 인내: 쓰러질 한 대를 버티는 대신 깊은 상처
             v.protectedUntil = 0;
-            notice(victim, text("구출 보호로 버텼습니다", NamedTextColor.GOLD));
+            v.state = State.INJURED;
+            deepWound(v, victim);
         } else {
             v.state = State.DYING;
             v.heal = 0;
@@ -2373,7 +2433,8 @@ final class Match {
         p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1, false, false));
         // 원작처럼 구출 직후 잠깐 보호. 빌린 시간이면 10초
         // 원작 구출 보호: 30초 동안 한 번 맞아도 버티고 10% 빨라진다. 발전기를 고치거나 치료하면 바로 끝난다.
-        v.protectedUntil = now() + UNHOOK_PROTECTION;
+        v.protectedUntil = now() + UNHOOK_PROTECTION
+                + (rescuer != null && has(rescuer.getUniqueId(), Perk.BORROWED_TIME) ? 200 : 0);
         v.dsUntil = now() + 20 * 60;
         sound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, 1f, 1.1f);
         broadcast(text(by == null ? v.name + " 님이 혼자 빠져나왔습니다" : by + " 님이 " + v.name + " 님을 구출했습니다",
@@ -2471,6 +2532,523 @@ final class Match {
         }
     }
 
+
+
+    // ------------------------------------------------------------------ 2차: 상태 이상, 토템, 상자와 아이템, 해치
+
+    enum Item {
+        FLASHLIGHT("flashlight", "손전등", 8), MEDKIT("medkit", "구급상자", 24), TOOLBOX("toolbox", "공구상자", 16),
+        KEY("broken_key", "부서진 열쇠", 1);
+
+        final String model;
+        final String label;
+        final double charges;
+
+        Item(String model, String label, double charges) {
+            this.model = model;
+            this.label = label;
+            this.charges = charges;
+        }
+    }
+
+    static final class Totem {
+        final Location at;
+        boolean hex;
+        boolean broken;
+        boolean noed;
+        ItemDisplay model;
+        double cleanse;
+
+        Totem(Location at) {
+            this.at = at;
+        }
+    }
+
+    static final class Chest {
+        final Location at;
+        boolean opened;
+        ItemDisplay model;
+        double search;
+
+        Chest(Location at) {
+            this.at = at;
+        }
+    }
+
+    private static final double DEEP_WOUND_SECONDS = 20;
+    private static final double MEND_SECONDS = 10;
+    private static final double CLEANSE_SECONDS = 14;
+    private static final double CHEST_SECONDS = 10;
+    private final List<Totem> totems = new ArrayList<>();
+    private final List<Chest> chests = new ArrayList<>();
+    private Location hatchAt;
+    private ItemDisplay hatchModel;
+    private boolean hatchOpen;
+    private boolean hatchClosed;
+    private boolean noedActive;
+
+    private static boolean exposed(Survivor v, int now) {
+        return now < v.exposedUntil;
+    }
+
+    private boolean ruinActive() {
+        if (!killerHas(Perk.HEX_RUIN)) {
+            return false;
+        }
+        for (Totem t : totems) {
+            if (t.hex && !t.noed && !t.broken) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 인내로 버틴 한 대: 20초 안에 상처를 꿰매지 않으면 쓰러진다. */
+    private void deepWound(Survivor v, Player p) {
+        v.deepWound = DEEP_WOUND_SECONDS;
+        v.mend = 0;
+        if (p != null) {
+            notice(p, text("깊은 상처! 웅크리고 가만히 있어 꿰매세요 (20초)", NamedTextColor.RED));
+        }
+    }
+
+    /** 경기 시작 때 토템 5개, 상자 3개, 해치를 서로 떨어진 빈 자리에 둔다. */
+    private void placeProps() {
+        List<Location> avoid = new ArrayList<>();
+        gens.forEach(g -> avoid.add(g.block));
+        hooks.forEach(avoid::add);
+        avoid.addAll(arena.locations(Arena.Kind.SURVIVOR));
+        avoid.addAll(arena.locations(Arena.Kind.KILLER));
+        List<Location> spots = sampleSpots(9, 12, avoid);
+        Collections.shuffle(spots);
+        int i = 0;
+        for (; i < Math.min(5, spots.size()); i++) {
+            Totem t = new Totem(spots.get(i));
+            change(t.at, Material.BARRIER);
+            t.model = Models.spawn(ctx, t.at.clone().add(0.5, 0.5, 0.5), "totem",
+                    (float) ThreadLocalRandom.current().nextDouble(Math.PI * 2), 1f);
+            totems.add(t);
+        }
+        for (; i < Math.min(8, spots.size()); i++) {
+            Chest c = new Chest(spots.get(i));
+            change(c.at, Material.BARRIER);
+            c.model = Models.spawn(ctx, c.at.clone().add(0.5, 0.5, 0.5), "chest",
+                    (float) (Math.round(ThreadLocalRandom.current().nextDouble(4)) * Math.PI / 2), 1f);
+            chests.add(c);
+        }
+        if (i < spots.size()) {
+            hatchAt = spots.get(i);
+            hatchModel = Models.spawn(ctx, hatchAt.clone().add(0.5, 0.5, 0.5), "hatch", 0f, 1f);
+        }
+        if (killerHas(Perk.HEX_RUIN) && !totems.isEmpty()) {
+            Totem t = totems.get(0);
+            t.hex = true;
+            Models.set(t.model, "totem_hex");
+        }
+        ctx.debug("소품: 토템 " + totems.size() + " 상자 " + chests.size() + " 해치 " + (hatchAt != null));
+    }
+
+    /** 맵 안에서 사람이 설 수 있고 둘레가 트인 자리를 서로 minDist 이상 떨어지게 고른다. */
+    private List<Location> sampleSpots(int count, double minDist, List<Location> avoid) {
+        List<Location> all = new ArrayList<>(avoid);
+        all.addAll(arena.locations(Arena.Kind.PALLET));
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        for (Location l : all) {
+            minX = Math.min(minX, l.getX());
+            maxX = Math.max(maxX, l.getX());
+            minZ = Math.min(minZ, l.getZ());
+            maxZ = Math.max(maxZ, l.getZ());
+        }
+        int baseY = arenaCenter == null ? 65 : arenaCenter.getBlockY();
+        List<Location> out = new ArrayList<>();
+        ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        for (int tries = 0; tries < 600 && out.size() < count && minX < maxX; tries++) {
+            int x = (int) rnd.nextDouble(minX, maxX);
+            int z = (int) rnd.nextDouble(minZ, maxZ);
+            Integer y = null;
+            for (int dy = 4; dy >= -6; dy--) {
+                if (BotNav.standable(world, x, baseY + dy, z)) {
+                    y = baseY + dy;
+                    break;
+                }
+            }
+            if (y == null) {
+                continue;
+            }
+            int open = 0;
+            for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                if (BotNav.standable(world, x + d[0], y, z + d[1])) {
+                    open++;
+                }
+            }
+            if (open < 3) {
+                continue;
+            }
+            Location at = new Location(world, x, y, z);
+            boolean far = true;
+            for (Location o : out) {
+                far &= o.distanceSquared(at) >= minDist * minDist;
+            }
+            for (Location o : avoid) {
+                far &= !o.getWorld().equals(world) || flat(o, at) >= 4 * 4;
+            }
+            if (far) {
+                out.add(at);
+            }
+        }
+        return out;
+    }
+
+    private void startNoed() {
+        if (!killerHas(Perk.HEX_NOED)) {
+            return;
+        }
+        List<Totem> dull = new ArrayList<>();
+        for (Totem t : totems) {
+            if (!t.broken && !t.hex) {
+                dull.add(t);
+            }
+        }
+        if (dull.isEmpty()) {
+            return;
+        }
+        Totem t = dull.get(ThreadLocalRandom.current().nextInt(dull.size()));
+        t.hex = true;
+        t.noed = true;
+        noedActive = true;
+        Models.set(t.model, "totem_hex");
+        sound(t.at, Sound.ENTITY_WITHER_AMBIENT, 1.5f, 0.6f);
+        Player k = killerPlayer();
+        if (k != null) {
+            k.setWalkSpeed(killerWalk());
+        }
+        for (Survivor v : survivors.values()) {
+            Player p = Bukkit.getPlayer(v.id);
+            if (p != null && v.state.alive()) {
+                p.showTitle(Title.title(Component.empty(), text("노출: 한 대만 맞아도 쓰러집니다", NamedTextColor.RED)));
+            }
+        }
+    }
+
+    private void tickProps(int now) {
+        // 토템 정화
+        for (int i = 0; i < totems.size(); i++) {
+            Totem t = totems.get(i);
+            if (t.broken) {
+                continue;
+            }
+            if (t.hex && now % 4 == 0) {
+                world.spawnParticle(t.noed ? Particle.SOUL_FIRE_FLAME : Particle.SMALL_FLAME,
+                        t.at.clone().add(0.5, 0.4, 0.5), 2, 0.35, 0.1, 0.35, 0.005);
+            }
+            List<Player> cleansers = holders("totem:" + i, null);
+            if (cleansers.isEmpty()) {
+                continue;
+            }
+            t.cleanse += DT;
+            cleansers.forEach(this::conspicuous);
+            if (now % 10 == 0) {
+                sound(t.at, Sound.ENTITY_SKELETON_STEP, 0.7f, 0.6f);
+            }
+            if (t.cleanse >= CLEANSE_SECONDS) {
+                breakTotem(t, cleansers.get(0));
+            }
+        }
+        // 상자 뒤지기
+        for (int i = 0; i < chests.size(); i++) {
+            Chest c = chests.get(i);
+            if (c.opened) {
+                continue;
+            }
+            List<Player> searchers = holders("chest:" + i, null);
+            if (searchers.isEmpty()) {
+                continue;
+            }
+            c.search += DT;
+            if (now % 12 == 0) {
+                sound(c.at, Sound.BLOCK_CHEST_LOCKED, 0.5f, 0.7f);
+            }
+            if (c.search >= CHEST_SECONDS) {
+                c.opened = true;
+                Models.set(c.model, "chest_open");
+                sound(c.at, Sound.BLOCK_CHEST_OPEN, 1f, 0.8f);
+                Player p = searchers.get(0);
+                Survivor v = survivors.get(p.getUniqueId());
+                if (v != null) {
+                    int roll = ThreadLocalRandom.current().nextInt(100);
+                    Item item = roll < 30 ? Item.FLASHLIGHT : roll < 60 ? Item.MEDKIT : roll < 90 ? Item.TOOLBOX : Item.KEY;
+                    giveItem(v, p, item);
+                }
+            }
+        }
+        // 해치: 살아 있는 생존자가 한 명만 남으면 열린다
+        if (hatchAt != null && !hatchOpen && !hatchClosed) {
+            long alive = survivors.values().stream().filter(x -> x.state.alive()).count();
+            if (alive == 1 && survivors.size() > 1) {
+                openHatch();
+            }
+        }
+        if (hatchOpen && now % 10 == 0) {
+            world.spawnParticle(Particle.SQUID_INK, hatchAt.clone().add(0.5, 0.3, 0.5), 3, 0.4, 0.05, 0.4, 0.01);
+            if (now % 40 == 0) {
+                sound(hatchAt, Sound.ITEM_ELYTRA_FLYING, 0.25f, 0.5f);
+            }
+        }
+        // 생존자 상태: 노출(피할 수 없는 죽음), 깊은 상처, 내면의 힘, 아이템
+        for (Survivor v : survivors.values()) {
+            if (noedActive) {
+                v.exposedUntil = now + 40;
+            }
+            Player p = Bukkit.getPlayer(v.id);
+            if (v.deepWound > 0 && v.active() && p != null) {
+                boolean still = p.isSneaking() && p.getVelocity().clone().setY(0).lengthSquared() < 0.002
+                        && active(holds.get(v.id), now) == null;
+                if (still) {
+                    v.mend += DT;
+                    if (v.mend >= MEND_SECONDS) {
+                        v.deepWound = 0;
+                        v.mend = 0;
+                        notice(p, text("상처를 꿰맸습니다", NamedTextColor.GREEN));
+                    }
+                } else {
+                    v.mend = 0;
+                    if (!v.id.equals(chased)) {
+                        v.deepWound -= DT;
+                    }
+                    if (v.deepWound <= 0) {
+                        v.deepWound = 0;
+                        down(p, v);
+                        ctx.event("깊은 상처: " + v.name + " 빈사");
+                    }
+                }
+            }
+            if (v.innerAt > 0 && now >= v.innerAt) {
+                v.innerAt = 0;
+                if (v.locker >= 0 && v.state == State.INJURED) {
+                    v.innerReady = false;
+                    v.state = State.HEALTHY;
+                    v.mangled = false;
+                    v.heal = 0;
+                    if (p != null) {
+                        notice(p, text("내면의 힘: 치료되었습니다", NamedTextColor.GREEN));
+                    }
+                }
+            }
+            tickItem(v, p, now);
+        }
+    }
+
+    /** 눈에 띄는 행동(수리, 정화 등)을 하면 구출 보호가 끝난다. */
+    private void conspicuous(Player p) {
+        Survivor v = survivors.get(p.getUniqueId());
+        if (v != null && v.protectedUntil > now()) {
+            v.protectedUntil = 0;
+            notice(p, text("구출 보호가 끝났습니다", NamedTextColor.GRAY));
+        }
+    }
+
+    private void breakTotem(Totem t, Player by) {
+        t.broken = true;
+        Models.set(t.model, "totem_broken");
+        unchange(t.at);
+        sound(t.at, Sound.ENTITY_SKELETON_DEATH, 1.2f, 0.6f);
+        world.spawnParticle(Particle.LARGE_SMOKE, t.at.clone().add(0.5, 0.6, 0.5), 20, 0.3, 0.4, 0.3, 0.02);
+        Survivor v = survivors.get(by.getUniqueId());
+        if (v != null && has(v.id, Perk.INNER_STRENGTH)) {
+            v.innerReady = true;
+            notice(by, text("내면의 힘: 다쳤을 때 로커에 10초 숨으면 치료됩니다", NamedTextColor.AQUA));
+        }
+        if (t.hex) {
+            t.hex = false;
+            if (t.noed) {
+                t.noed = false;
+                noedActive = false;
+                for (Survivor o : survivors.values()) {
+                    o.exposedUntil = 0;
+                }
+                Player k = killerPlayer();
+                if (k != null) {
+                    k.setWalkSpeed(killerWalk());
+                }
+                broadcast(text("저주 토템이 정화되었습니다: 피할 수 없는 죽음이 풀렸습니다", NamedTextColor.AQUA));
+            } else {
+                broadcast(text("저주 토템이 정화되었습니다: 폐허가 풀렸습니다", NamedTextColor.AQUA));
+            }
+        } else {
+            notice(by, text("토템을 정화했습니다", NamedTextColor.GRAY));
+        }
+        ctx.event("토템 정화: " + by.getName());
+    }
+
+    private void giveItem(Survivor v, Player p, Item item) {
+        v.item = item;
+        v.charges = item.charges;
+        v.lightOn = false;
+        p.getInventory().setItemInOffHand(itemStack(item, v.charges));
+        notice(p, text(item.label + "을(를) 찾았습니다. F 로 사용", NamedTextColor.GOLD));
+        p.playSound(p, Sound.ITEM_ARMOR_EQUIP_GENERIC, SoundCategory.PLAYERS, 1f, 1f);
+    }
+
+    private static org.bukkit.inventory.ItemStack itemStack(Item item, double charges) {
+        org.bukkit.inventory.ItemStack stack = Models.tool(item.model, item.label, false);
+        int max = (int) Math.round(item.charges * 10);
+        stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.MAX_DAMAGE, Math.max(1, max));
+        stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.DAMAGE,
+                Math.max(0, Math.min(max - 1, max - (int) Math.round(charges * 10))));
+        return stack;
+    }
+
+    /** F (손 바꾸기) 로 아이템을 쓴다. */
+    void useItem(Player p) {
+        Survivor v = survivors.get(p.getUniqueId());
+        if (v == null || !v.active() || v.item == null) {
+            return;
+        }
+        switch (v.item) {
+            case FLASHLIGHT -> {
+                v.lightOn = !v.lightOn;
+                p.playSound(p, Sound.BLOCK_LEVER_CLICK, SoundCategory.PLAYERS, 1f, v.lightOn ? 1.4f : 0.9f);
+            }
+            case MEDKIT -> notice(p, text("다쳤을 때 웅크리고 가만히 있으면 구급상자로 치료합니다", NamedTextColor.GRAY));
+            case TOOLBOX -> notice(p, text("들고 발전기를 고치면 50% 빨라집니다", NamedTextColor.GRAY));
+            case KEY -> {
+                if (hatchAt != null && !hatchOpen && !hatchClosed && doneCount >= 2
+                        && p.getLocation().distanceSquared(hatchAt.clone().add(0.5, 0, 0.5)) <= 3 * 3) {
+                    openHatch();
+                    v.item = null;
+                    p.getInventory().setItemInOffHand(null);
+                    broadcast(text(v.name + " 님이 열쇠로 해치를 열었습니다", NamedTextColor.GOLD));
+                } else {
+                    notice(p, text("해치 가까이에서 쓸 수 있습니다 (발전기 2개 이상 수리 후)", NamedTextColor.GRAY));
+                }
+            }
+        }
+    }
+
+    private void tickItem(Survivor v, Player p, int now) {
+        if (v.item == null || p == null) {
+            return;
+        }
+        if (v.item == Item.FLASHLIGHT && v.lightOn) {
+            if (!v.active() || v.charges <= 0) {
+                v.lightOn = false;
+            } else {
+                v.charges -= DT;
+                Location eye = p.getEyeLocation();
+                Vector dir = eye.getDirection();
+                if (now % 2 == 0) {
+                    for (double d = 1; d <= 7; d += 1.5) {
+                        world.spawnParticle(Particle.END_ROD, eye.clone().add(dir.clone().multiply(d)), 1, 0.05, 0.05, 0.05, 0);
+                    }
+                }
+                // 살인마 얼굴에 0.6초 비추면 실명 (업고 있으면 떨어뜨린다)
+                Player k = killerPlayer();
+                boolean onFace = false;
+                if (k != null && k.getWorld().equals(world)) {
+                    Vector to = k.getEyeLocation().toVector().subtract(eye.toVector());
+                    double dist = to.length();
+                    if (dist <= 8 && dist > 0.5) {
+                        to.multiply(1 / dist);
+                        boolean aimed = dir.dot(to) > 0.97;
+                        boolean facing = k.getEyeLocation().getDirection().dot(to.clone().multiply(-1)) > 0.6;
+                        onFace = aimed && facing && p.hasLineOfSight(k);
+                    }
+                }
+                v.blindAim = onFace ? v.blindAim + DT : 0;
+                if (v.blindAim >= 0.6) {
+                    v.blindAim = 0;
+                    k.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 50, 0, false, false));
+                    sound(k.getLocation(), Sound.ENTITY_PLAYER_HURT_ON_FIRE, 1f, 1.6f);
+                    notice(p, text("눈부심!", NamedTextColor.GOLD));
+                    if (carried != null && k.equals(carrier)) {
+                        Survivor freed = survivors.get(carried);
+                        Player fp = Bukkit.getPlayer(carried);
+                        release();
+                        if (freed != null) {
+                            freed.state = State.INJURED;
+                            if (fp != null) {
+                                fp.setWalkSpeed(WALK);
+                            }
+                            broadcast(text(freed.name + " 님이 손전등 덕분에 풀려났습니다", NamedTextColor.GREEN));
+                        }
+                    }
+                }
+            }
+        }
+        if (v.item == Item.MEDKIT && v.state == State.INJURED && p.isSneaking()
+                && p.getVelocity().clone().setY(0).lengthSquared() < 0.002 && v.charges > 0
+                && active(holds.get(v.id), now) == null && v.deepWound <= 0) {
+            v.charges -= DT;
+            v.heal += DT;
+            if (v.heal >= s.healSeconds()) {
+                v.heal = 0;
+                v.state = State.HEALTHY;
+                v.mangled = false;
+                notice(p, text("구급상자로 치료했습니다", NamedTextColor.GREEN));
+            }
+        }
+        if (v.charges <= 0 && v.item != Item.KEY) {
+            notice(p, text(v.item.label + "을(를) 다 썼습니다", NamedTextColor.GRAY));
+            v.item = null;
+            v.lightOn = false;
+            p.getInventory().setItemInOffHand(null);
+            return;
+        }
+        if (now % 10 == 0) {
+            p.getInventory().setItemInOffHand(itemStack(v.item, v.charges));
+        }
+    }
+
+    private void openHatch() {
+        hatchOpen = true;
+        Models.set(hatchModel, "hatch_open");
+        sound(hatchAt, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 2f, 0.5f);
+        sound(hatchAt, Sound.ITEM_ELYTRA_FLYING, 1f, 0.5f);
+        for (Survivor v : survivors.values()) {
+            Player p = Bukkit.getPlayer(v.id);
+            if (p != null && v.active()) {
+                notice(p, text("해치가 열렸습니다. 바람 소리를 따라가 스페이스로 뛰어드세요", NamedTextColor.GOLD));
+            }
+        }
+        ctx.event("해치 열림");
+    }
+
+    /** 살인마가 해치를 닫으면 원작처럼 탈출구에 전기가 들어오고 붕괴가 시작된다. */
+    private void closeHatch(Player k) {
+        hatchOpen = false;
+        hatchClosed = true;
+        Models.set(hatchModel, "hatch");
+        sound(hatchAt, Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 2.5f, 0.5f);
+        if (!powered) {
+            powered = true;
+            for (Spot gate : gates) {
+                if (gate.model != null) {
+                    gate.model.setGlowColorOverride(Color.fromRGB(255, 200, 60));
+                    gate.model.setGlowing(true);
+                }
+            }
+        }
+        if (collapseLeft < 0) {
+            collapseLeft = s.collapseSeconds();
+        }
+        broadcast(text("살인마가 해치를 닫았습니다. 탈출구에 전기가 들어옵니다", NamedTextColor.RED));
+        ctx.event("해치 닫힘: " + k.getName());
+    }
+
+    private void escapeBy(Survivor v, Player p, String how) {
+        v.state = State.ESCAPED;
+        checks.remove(v.id);
+        clearEffects(p);
+        p.setGameMode(GameMode.SPECTATOR);
+        p.showTitle(Title.title(text("탈출 성공", NamedTextColor.GREEN), text(how, NamedTextColor.GRAY)));
+        broadcast(text(v.name + " 님이 " + how + "로 탈출했습니다", NamedTextColor.GREEN));
+        ctx.event("탈출: " + v.name + " (" + how + ")");
+        if (hatchOpen && "해치".equals(how)) {
+            hatchOpen = false;
+            hatchClosed = true;
+            Models.set(hatchModel, "hatch");
+        }
+    }
 
     // ------------------------------------------------------------------ 생존자 봇 (혼자 살인마 연습)
 
@@ -2783,7 +3361,7 @@ final class Match {
         if (killerHas(Perk.SLOPPY_BUTCHER)) {
             v.mangled = true;
         }
-        if (!saw && v.state == State.HEALTHY) {
+        if (!saw && v.state == State.HEALTHY && !exposed(v, now)) {
             v.state = State.INJURED;
             v.heal = 0;
             b.hasteUntil = now + 40;
@@ -3364,7 +3942,7 @@ final class Match {
         if (v.protectedUntil > now()) {
             v.protectedUntil = 0;
             v.state = State.INJURED;
-            notice(victim, text("구출 보호로 버텼습니다", NamedTextColor.GOLD));
+            deepWound(v, victim);
             return;
         }
         down(victim, v);
@@ -3944,7 +4522,20 @@ final class Match {
         }
         String key = active(holds.get(v.id), now);
         if (key == null || !v.active()) {
+            if (v.deepWound > 0 && v.active()) {
+                // 깊은 상처: 꿰매는 중이면 진행, 아니면 남은 시간
+                return v.mend > 0 ? Hud.progress("heal", v.mend / MEND_SECONDS, NamedTextColor.WHITE)
+                        : Hud.progress("heal", v.deepWound / DEEP_WOUND_SECONDS, NamedTextColor.DARK_RED);
+            }
             return null;
+        }
+        if (key.startsWith("totem:")) {
+            Totem t = totems.get(Integer.parseInt(key.substring(6)));
+            return t.broken ? null : Hud.progress("kick", t.cleanse / CLEANSE_SECONDS, NamedTextColor.WHITE);
+        }
+        if (key.startsWith("chest:")) {
+            Chest c = chests.get(Integer.parseInt(key.substring(6)));
+            return c.opened ? null : Hud.progress("gate", c.search / CHEST_SECONDS, NamedTextColor.WHITE);
         }
         if (key.startsWith("gen:")) {
             Spot g = gens.get(Integer.parseInt(key.substring(4)));
@@ -4381,7 +4972,8 @@ final class Match {
     }
 
     private float killerWalk() {
-        return (float) Math.min(1.0, WALK * s.killerSpeed());
+        // 피할 수 없는 죽음: 4% 빠르게
+        return (float) Math.min(1.0, WALK * s.killerSpeed() * (noedActive ? 1.04 : 1.0));
     }
 
     private void clearEffects(Player p) {

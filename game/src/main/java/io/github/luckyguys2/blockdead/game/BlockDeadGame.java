@@ -272,6 +272,8 @@ public final class BlockDeadGame implements GameModule, Listener {
     public void onHeld(PlayerItemHeldEvent event) {
         if (match != null && match.involves(event.getPlayer().getUniqueId())) {
             event.setCancelled(true);
+            // F: 생존자 아이템 사용 (손전등 켜기/끄기, 열쇠로 해치 열기)
+            match.useItem(event.getPlayer());
         }
     }
 
