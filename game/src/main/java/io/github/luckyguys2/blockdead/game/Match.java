@@ -341,6 +341,7 @@ final class Match {
 
     void begin() {
         startTick = now();
+        placeCrows();
         List<Location> survivorSpawns = arena.locations(Arena.Kind.SURVIVOR);
         List<Location> killerSpawns = arena.locations(Arena.Kind.KILLER);
         int i = 0;
@@ -511,6 +512,7 @@ final class Match {
 
     private void restore(Player p) {
         Music.stop(p);
+        Music.stopBackground(p);
         releasing = true;
         try {
             if (p.isInsideVehicle()) {
@@ -1222,6 +1224,109 @@ final class Match {
                 Music.stop(k);
             }
         }
+        // 바닥에 깔리는 배경음: 평소엔 녹슨 밤, 탈출구가 열리면 엔드게임
+        boolean endgame = collapseLeft >= 0;
+        String background = endgame ? "music.endgame" : "music.ambient";
+        float backgroundVolume = endgame ? 0.8f : 0.3f;
+        for (UUID id : snapshots.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) {
+                continue;
+            }
+            Survivor v = survivors.get(id);
+            if (v != null && !v.state.alive()) {
+                Music.stopBackground(p);
+            } else {
+                Music.background(p, background, backgroundVolume);
+            }
+        }
+        tickAmbience(now);
+    }
+
+    /** 까마귀 자리. 생존자가 뛰어 지나가면 날아오르며 울어 위치를 알린다 (원작처럼). */
+    private record Crow(Location at, int[] calmAt) {}
+
+    private final List<Crow> crows = new ArrayList<>();
+
+    private void placeCrows() {
+        List<Location> spots = new ArrayList<>();
+        pallets.forEach(p -> spots.add(p.center()));
+        windows.forEach(w -> spots.add(w.center()));
+        hooks.forEach(h -> spots.add(h.clone().add(0.5, -1, 0.5)));
+        Collections.shuffle(spots);
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (Location spot : spots) {
+            if (crows.size() >= 18) {
+                break;
+            }
+            double angle = r.nextDouble(Math.PI * 2);
+            Location at = spot.clone().add(Math.cos(angle) * 2.5, 0.2, Math.sin(angle) * 2.5);
+            boolean far = true;
+            for (Crow c : crows) {
+                if (c.at().distanceSquared(at) < 12 * 12) {
+                    far = false;
+                    break;
+                }
+            }
+            if (far) {
+                crows.add(new Crow(at, new int[] {0}));
+            }
+        }
+    }
+
+    /** 환경음: 가끔 멀리서 쇠 삐걱임, 까마귀, 바람. 놀란 까마귀. */
+    private void tickAmbience(int now) {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        if (now % 20 == 0) {
+            for (UUID id : snapshots.keySet()) {
+                Player p = Bukkit.getPlayer(id);
+                Survivor v = survivors.get(id);
+                if (p == null || (v != null && !v.state.alive())) {
+                    continue;
+                }
+                double roll = r.nextDouble();
+                if (roll < 0.05) {
+                    p.playSound(around(p, 8, 22), "blockdead:amb.creak", SoundCategory.AMBIENT, 0.9f,
+                            (float) r.nextDouble(0.8, 1.2));
+                } else if (roll < 0.08) {
+                    p.playSound(around(p, 18, 30), "blockdead:amb.crow", SoundCategory.AMBIENT, 0.6f,
+                            (float) r.nextDouble(0.9, 1.1));
+                } else if (roll < 0.11) {
+                    p.playSound(p, "blockdead:amb.wind", SoundCategory.AMBIENT, 0.5f, (float) r.nextDouble(0.85, 1.1));
+                }
+            }
+        }
+        if (now % 5 != 0) {
+            return;
+        }
+        for (Crow crow : crows) {
+            if (now < crow.calmAt()[0]) {
+                continue;
+            }
+            for (Survivor v : survivors.values()) {
+                Player p = Bukkit.getPlayer(v.id);
+                if (p == null || !v.active() || !p.isSprinting() || !p.getWorld().equals(world)
+                        || p.getLocation().distanceSquared(crow.at()) > 4.5 * 4.5) {
+                    continue;
+                }
+                crow.calmAt()[0] = now + 20 * 25;
+                world.playSound(crow.at(), "blockdead:amb.crow_fly", SoundCategory.AMBIENT, 2.5f,
+                        (float) r.nextDouble(0.9, 1.1));
+                Particle.DustOptions black = new Particle.DustOptions(Color.fromRGB(18, 18, 22), 1.5f);
+                for (int i = 0; i < 8; i++) {
+                    Location up = crow.at().clone().add(r.nextDouble(-0.6, 0.6), 0.3 + i * 0.45, r.nextDouble(-0.6, 0.6));
+                    world.spawnParticle(Particle.DUST, up, 3, 0.25, 0.15, 0.25, 0, black);
+                }
+                break;
+            }
+        }
+    }
+
+    private static Location around(Player p, double min, double max) {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        double angle = r.nextDouble(Math.PI * 2);
+        double d = r.nextDouble(min, max);
+        return p.getLocation().add(Math.cos(angle) * d, r.nextDouble(0, 4), Math.sin(angle) * d);
     }
 
     /** 달리는 생존자의 흔적과 부상자의 핏자국. 살인마에게만 보인다. */

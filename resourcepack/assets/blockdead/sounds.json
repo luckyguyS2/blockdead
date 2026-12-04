@@ -87,7 +87,8 @@
  "music.chase": {
   "sounds": [
    {
-    "name": "blockdead:music/chase"
+    "name": "blockdead:music/chase",
+    "stream": true
    }
   ]
  },
@@ -103,6 +104,78 @@
    {
     "name": "blockdead:music/lobby",
     "stream": true
+   }
+  ]
+ },
+ "music.ambient": {
+  "sounds": [
+   {
+    "name": "blockdead:music/ambient",
+    "stream": true
+   }
+  ]
+ },
+ "music.endgame": {
+  "sounds": [
+   {
+    "name": "blockdead:music/endgame",
+    "stream": true
+   }
+  ]
+ },
+ "amb.crow": {
+  "sounds": [
+   {
+    "name": "blockdead:amb/crow1",
+    "attenuation_distance": 48
+   },
+   {
+    "name": "blockdead:amb/crow2",
+    "attenuation_distance": 48
+   },
+   {
+    "name": "blockdead:amb/crow3",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "amb.crow_fly": {
+  "sounds": [
+   {
+    "name": "blockdead:amb/crow_fly1",
+    "attenuation_distance": 48
+   },
+   {
+    "name": "blockdead:amb/crow_fly2",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "amb.creak": {
+  "sounds": [
+   {
+    "name": "blockdead:amb/creak1",
+    "attenuation_distance": 48
+   },
+   {
+    "name": "blockdead:amb/creak2",
+    "attenuation_distance": 48
+   },
+   {
+    "name": "blockdead:amb/creak3",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "amb.wind": {
+  "sounds": [
+   {
+    "name": "blockdead:amb/wind1",
+    "attenuation_distance": 48
+   },
+   {
+    "name": "blockdead:amb/wind2",
+    "attenuation_distance": 48
    }
   ]
  }

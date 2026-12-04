@@ -359,10 +359,10 @@ TRACKS = {
     "music.tr1": ("music/terror1", lambda: terror(1), False),
     "music.tr2": ("music/terror2", lambda: terror(2), False),
     "music.tr3": ("music/terror3", lambda: terror(3), False),
-    "music.chase": ("music/chase", chase, False),
     "music.chase_start": ("music/chase_start", chase_start, False),
-    "music.lobby": ("music/lobby", lobby, True),
+    # 로비와 추격은 Suno 곡으로 바꿨다 (tools/import_music.py). 합성 버전은 미리듣기에만 쓴다.
 }
+PREVIEW_ONLY = {"music.chase": chase, "music.lobby": lobby}
 
 if __name__ == "__main__":
     made = {}
@@ -379,6 +379,8 @@ if __name__ == "__main__":
         table[event] = {"sounds": [entry]}
     (ROOT / "sounds.json").write_text(json.dumps(table, indent=1) + "\n", encoding="utf-8")
     if len(sys.argv) > 1 and sys.argv[1] == "preview":
+        for event, make in PREVIEW_ONLY.items():
+            made[event] = make()
         def st(x):
             return x if x.ndim == 2 else np.stack([x, x], axis=1)
         gap = np.zeros((secs(0.8), 2))

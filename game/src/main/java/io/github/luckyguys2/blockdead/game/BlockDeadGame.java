@@ -562,6 +562,8 @@ public final class BlockDeadGame implements GameModule, Listener {
             case "near", "3" -> "music.tr3";
             case "chase" -> "music.chase";
             case "lobby" -> "music.lobby";
+            case "ambient" -> "music.ambient";
+            case "endgame" -> "music.endgame";
             default -> null;
         };
         if (which.equals("start")) {
@@ -575,7 +577,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             return;
         }
         if (track == null) {
-            say(sender, "/bd music far|mid|near|chase|start|lobby|stop", NamedTextColor.GRAY);
+            say(sender, "/bd music far|mid|near|chase|start|lobby|ambient|endgame|stop", NamedTextColor.GRAY);
             say(sender, "far, mid, near = 공포 반경 (살인마가 32, 22, 12칸 안), chase = 추격, start = 추격 시작음",
                     NamedTextColor.GRAY);
             return;
@@ -939,7 +941,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                 options.addAll(List.of("arena", "start", "stop", "check", "testerror"));
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("music")) {
-            options.addAll(List.of("far", "mid", "near", "chase", "start", "lobby", "stop"));
+            options.addAll(List.of("far", "mid", "near", "chase", "start", "lobby", "ambient", "endgame", "stop"));
         } else if (admin) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2 && sub.equals("lobby")) {

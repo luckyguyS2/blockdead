@@ -21,8 +21,10 @@ final class Music {
             "music.tr1", 96,
             "music.tr2", 96,
             "music.tr3", 96,
-            "music.chase", 128,
-            "music.lobby", 640);
+            "music.chase", 2502,
+            "music.lobby", 3424,
+            "music.ambient", 1742,
+            "music.endgame", 2620);
 
     private record Playing(String track, int next) {}
 
@@ -56,6 +58,32 @@ final class Music {
         PLAYING.put(p.getUniqueId(), new Playing(track, tick + length));
     }
 
+    /** 바닥에 깔리는 두 번째 줄: 맵 배경음, 탈출구가 열리면 엔드게임 음악. 공포 반경/추격과 겹쳐 들린다. */
+    private static final Map<UUID, Playing> BACKGROUND = new HashMap<>();
+
+    static void background(Player p, String track, float volume) {
+        if (PREVIEW.containsKey(p.getUniqueId())) {
+            return;
+        }
+        int tick = Bukkit.getCurrentTick();
+        Playing current = BACKGROUND.get(p.getUniqueId());
+        if (current != null && current.track().equals(track) && tick < current.next()) {
+            return;
+        }
+        if (current != null && !current.track().equals(track)) {
+            p.stopSound("blockdead:" + current.track(), CATEGORY);
+        }
+        p.playSound(p, "blockdead:" + track, CATEGORY, volume, 1f);
+        BACKGROUND.put(p.getUniqueId(), new Playing(track, tick + LENGTH.getOrDefault(track, 100)));
+    }
+
+    static void stopBackground(Player p) {
+        Playing current = BACKGROUND.remove(p.getUniqueId());
+        if (current != null) {
+            p.stopSound("blockdead:" + current.track(), CATEGORY);
+        }
+    }
+
     static void stop(Player p) {
         Playing current = PLAYING.remove(p.getUniqueId());
         if (current != null) {
@@ -79,6 +107,7 @@ final class Music {
     }
 
     static void preview(Player p, String track) {
+        stopBackground(p);
         PREVIEW.put(p.getUniqueId(), track);
         play(p, track, 1f, true);
     }
