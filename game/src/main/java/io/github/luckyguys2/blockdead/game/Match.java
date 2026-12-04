@@ -3455,6 +3455,8 @@ final class Match {
         for (Spot g : gens) {
             ctx.plugin().getLogger().info("[BD] 봇 테스트 발전기 " + Math.round(g.progress * 10) / 10.0);
         }
+        ctx.plugin().getLogger().info("[BD] 봇 테스트 소품 토템=" + totems.size() + " 상자=" + chests.size()
+                + " 해치=" + (hatchAt == null ? "없음" : hatchAt.getBlockX() + "," + hatchAt.getBlockY() + "," + hatchAt.getBlockZ()));
     }
 
     // ------------------------------------------------------------------ 이벤트 (BlockDeadGame 이 넘겨준다)
