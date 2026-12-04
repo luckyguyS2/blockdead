@@ -15,7 +15,6 @@ curl -s -H "User-Agent: $UA" -o paper.jar "$URL" || exit 1
 echo "eula=true" > eula.txt
 cat > server.properties <<'PROPS'
 online-mode=false
-level-type=minecraft\:flat
 spawn-protection=0
 view-distance=4
 simulation-distance=4
@@ -39,7 +38,7 @@ run() {  # $1: 이름, 나머지: 콘솔 명령
     echo "> $cmd"
     echo "$cmd" >&3
     for i in $(seq 1 180); do
-      grep -q "다 지었습니다\|오류\|Exception" "run-$name.log" && break
+      grep -q "다 지었습니다\|BD 오류 #[2-9]\|맵 생성기 오류" "run-$name.log" && break
       sleep 1
     done
   done
@@ -59,6 +58,7 @@ run second "bd arena build rustyard confirm 20261204"
 
 for f in run-first.log run-second.log; do
   echo "===== $f (BlockDead, 오류) ====="
+  tail -n 40 "$f"
   grep -n -i "blockdead\|\[BD\]\|error\|exception\|datapack\|data pack\|안개\|지었\|맵" "$f" | head -150
 done
 grep -q "다 지었습니다" run-first.log || { echo "맵을 짓지 못함 (첫 실행)"; FAIL=1; }
