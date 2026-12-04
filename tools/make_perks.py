@@ -34,6 +34,9 @@ PERKS = {
     "enduring": ("k", (200, 60, 50)),
     "sloppy_butcher": ("k", (200, 60, 50)),
     "corrupt_intervention": ("k", (150, 70, 190)),
+    "inner_strength": ("s", (150, 70, 190)),
+    "hex_ruin": ("k", (200, 60, 50)),
+    "hex_noed": ("k", (90, 160, 220)),
 }
 ORDER = list(PERKS) + ["empty"]
 
@@ -152,6 +155,32 @@ def draw_symbol(name, d):
         lw(d, [(c, 80), (c, 90)], 4)
 
 
+def skull(d, cx, cy, r=24):
+    d.ellipse([cx - r, cy - r, cx + r, cy + r * 0.9], fill=W)
+    d.rectangle([cx - r * 0.55, cy + r * 0.6, cx + r * 0.55, cy + r * 1.15], fill=W)
+    for ex in (-0.42, 0.42):
+        d.ellipse([cx + ex * r - 7, cy - 4, cx + ex * r + 7, cy + 10], fill=(18, 16, 20, 255))
+    d.polygon([(cx, cy + 12), (cx - 4, cy + 20), (cx + 4, cy + 20)], fill=(18, 16, 20, 255))
+
+
+def draw_more(name, d):
+    c = S / 2
+    if name == "inner_strength":  # 토템과 하트
+        lw(d, [(c, 34), (c, 96)], 6)
+        lw(d, [(46, 50), (82, 50)], 5)
+        d.ellipse([46, 64, 66, 84], fill=(220, 60, 70, 255))
+        d.ellipse([62, 64, 82, 84], fill=(220, 60, 70, 255))
+        d.polygon([(46, 76), (82, 76), (64, 98)], fill=(220, 60, 70, 255))
+    elif name == "hex_ruin":  # 금 간 해골과 톱니
+        skull(d, c, 58)
+        lw(d, [(c - 2, 34), (c + 6, 46), (c - 4, 56)], 3)
+        for x in range(40, 92, 10):
+            d.polygon([(x, 96), (x + 5, 86), (x + 10, 96)], fill=W)
+    elif name == "hex_noed":  # 해골과 불꽃
+        skull(d, c, 64, 20)
+        d.polygon([(c, 24), (c + 12, 40), (c + 6, 44), (c, 36), (c - 6, 44), (c - 12, 40)], fill=(120, 200, 255, 255))
+
+
 def icon(name):
     if name == "empty":
         img, d = diamond((90, 90, 95))
@@ -159,6 +188,7 @@ def icon(name):
     role, color = PERKS[name]
     img, d = diamond(color)
     draw_symbol(name, d)
+    draw_more(name, d)
     return img
 
 
@@ -223,15 +253,17 @@ def menu_background():
             cx, cy = x + 9, y + 9
             d.polygon([(cx, cy - 12), (cx + 12, cy), (cx, cy + 12), (cx - 12, cy)], fill=(28, 24, 28, 255),
                       outline=color, width=2)
-        # 퍼크 목록 칸: 작은 마름모 바탕
-        for i in range(8):
+        # 퍼크 목록 칸: 작은 마름모 바탕 (생존자 9, 살인마 10 -> 마지막 줄로 넘친다)
+        count = sum(1 for k, (r, _) in PERKS.items() if r == ("k" if top else "s"))
+        for i in range(count):
             x, y = slot_xy(top + 9 + i)
             cx, cy = x + 9, y + 9
             d.polygon([(cx, cy - 9), (cx + 9, cy), (cx, cy + 9), (cx - 9, cy)], fill=(24, 22, 26, 255),
                       outline=(70, 66, 72, 255))
-        # 줄 구분선
-        x0, y0 = slot_xy(top + 18)
-        d.line([(10, y0 + 6), (w - 10, y0 + 6)], fill=color + (120,), width=1)
+        # 줄 구분선 (생존자 칸 아래만)
+        if top == 0:
+            x0, y0 = slot_xy(top + 18)
+            d.line([(10, y0 + 6), (w - 10, y0 + 6)], fill=color + (120,), width=1)
     # 이름 칸 (0, 27) 둘레
     for slot in (0, 27):
         x, y = slot_xy(slot)
@@ -277,7 +309,7 @@ if __name__ == "__main__":
             img.save(path)
             providers.append({"type": "bitmap", "file": f"blockdead:font/perk/{level}/fill_{step}.png",
                               "ascent": min(ascent, height), "height": height,
-                              "chars": [chr(PERK_BASE + r * 32 + 17 + step)]})
+                              "chars": [chr(PERK_BASE + r * 32 + len(ORDER) + step)]})
     write(ROOT / "font" / "perk.json", {"providers": providers})
     preview = icon("sprint_burst")
     preview.alpha_composite(fill_overlay(0.6))

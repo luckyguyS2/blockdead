@@ -64,7 +64,7 @@ final class Hud {
         int half = PERK_SIZE / 2;
         int[][] places = {{cx - half, 0}, {cx - PERK_SIZE - 1, 1}, {cx + 1, 1}, {cx - half, 2}};
         for (int i = 0; i < 4; i++) {
-            int index = i < perks.size() ? perks.get(i).ordinal() : 16;
+            int index = i < perks.size() ? perks.get(i).ordinal() : Perk.values().length;
             TextColor color = i < colors.size() ? colors.get(i) : NamedTextColor.WHITE;
             int base = 0xE600 + places[i][1] * 32;
             draw(b, places[i][0], Component.text(String.valueOf((char) (base + index))).font(PERK).color(color),
@@ -72,7 +72,7 @@ final class Hud {
             float fill = i < fills.size() ? fills.get(i) : -1f;
             if (fill > 0f && i < perks.size()) {
                 int step = Math.max(1, Math.min(10, Math.round(fill * 10)));
-                draw(b, places[i][0], Component.text(String.valueOf((char) (base + 17 + step))).font(PERK)
+                draw(b, places[i][0], Component.text(String.valueOf((char) (base + Perk.values().length + 1 + step))).font(PERK)
                         .color(NamedTextColor.WHITE), PERK_SIZE + 1);
             }
         }

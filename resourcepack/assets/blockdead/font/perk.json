@@ -434,7 +434,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/empty.png",
+   "file": "blockdead:font/perk/top/inner_strength.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -443,7 +443,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/empty.png",
+   "file": "blockdead:font/perk/mid/inner_strength.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -452,7 +452,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/empty.png",
+   "file": "blockdead:font/perk/bottom/inner_strength.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -461,7 +461,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_0.png",
+   "file": "blockdead:font/perk/top/hex_ruin.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -470,7 +470,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_0.png",
+   "file": "blockdead:font/perk/mid/hex_ruin.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -479,7 +479,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_0.png",
+   "file": "blockdead:font/perk/bottom/hex_ruin.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -488,7 +488,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_1.png",
+   "file": "blockdead:font/perk/top/hex_noed.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -497,7 +497,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_1.png",
+   "file": "blockdead:font/perk/mid/hex_noed.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -506,7 +506,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_1.png",
+   "file": "blockdead:font/perk/bottom/hex_noed.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -515,7 +515,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_2.png",
+   "file": "blockdead:font/perk/top/empty.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -524,7 +524,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_2.png",
+   "file": "blockdead:font/perk/mid/empty.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -533,7 +533,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_2.png",
+   "file": "blockdead:font/perk/bottom/empty.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -542,7 +542,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_3.png",
+   "file": "blockdead:font/perk/top/fill_0.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -551,7 +551,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_3.png",
+   "file": "blockdead:font/perk/mid/fill_0.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -560,7 +560,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_3.png",
+   "file": "blockdead:font/perk/bottom/fill_0.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -569,7 +569,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_4.png",
+   "file": "blockdead:font/perk/top/fill_1.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -578,7 +578,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_4.png",
+   "file": "blockdead:font/perk/mid/fill_1.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -587,7 +587,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_4.png",
+   "file": "blockdead:font/perk/bottom/fill_1.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -596,7 +596,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_5.png",
+   "file": "blockdead:font/perk/top/fill_2.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -605,7 +605,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_5.png",
+   "file": "blockdead:font/perk/mid/fill_2.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -614,7 +614,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_5.png",
+   "file": "blockdead:font/perk/bottom/fill_2.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -623,7 +623,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_6.png",
+   "file": "blockdead:font/perk/top/fill_3.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -632,7 +632,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_6.png",
+   "file": "blockdead:font/perk/mid/fill_3.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -641,7 +641,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_6.png",
+   "file": "blockdead:font/perk/bottom/fill_3.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -650,7 +650,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_7.png",
+   "file": "blockdead:font/perk/top/fill_4.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -659,7 +659,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_7.png",
+   "file": "blockdead:font/perk/mid/fill_4.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -668,7 +668,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_7.png",
+   "file": "blockdead:font/perk/bottom/fill_4.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -677,7 +677,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_8.png",
+   "file": "blockdead:font/perk/top/fill_5.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -686,7 +686,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_8.png",
+   "file": "blockdead:font/perk/mid/fill_5.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -695,7 +695,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_8.png",
+   "file": "blockdead:font/perk/bottom/fill_5.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -704,7 +704,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_9.png",
+   "file": "blockdead:font/perk/top/fill_6.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -713,7 +713,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_9.png",
+   "file": "blockdead:font/perk/mid/fill_6.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -722,7 +722,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_9.png",
+   "file": "blockdead:font/perk/bottom/fill_6.png",
    "ascent": -16,
    "height": 40,
    "chars": [
@@ -731,7 +731,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/top/fill_10.png",
+   "file": "blockdead:font/perk/top/fill_7.png",
    "ascent": 26,
    "height": 40,
    "chars": [
@@ -740,7 +740,7 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/mid/fill_10.png",
+   "file": "blockdead:font/perk/mid/fill_7.png",
    "ascent": 5,
    "height": 40,
    "chars": [
@@ -749,11 +749,92 @@
   },
   {
    "type": "bitmap",
-   "file": "blockdead:font/perk/bottom/fill_10.png",
+   "file": "blockdead:font/perk/bottom/fill_7.png",
    "ascent": -16,
    "height": 40,
    "chars": [
     ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/fill_8.png",
+   "ascent": 26,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/fill_8.png",
+   "ascent": 5,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/fill_8.png",
+   "ascent": -16,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/fill_9.png",
+   "ascent": 26,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/fill_9.png",
+   "ascent": 5,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/fill_9.png",
+   "ascent": -16,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/fill_10.png",
+   "ascent": 26,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/fill_10.png",
+   "ascent": 5,
+   "height": 40,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/fill_10.png",
+   "ascent": -16,
+   "height": 40,
+   "chars": [
+    ""
    ]
   }
  ]

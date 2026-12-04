@@ -25,7 +25,7 @@ enum Perk {
     DECISIVE_STRIKE(false, "결정적인 일격", "Decisive Strike", Material.IRON_SWORD,
             "갈고리에서 풀려난 뒤 60초 안에 업히면 스킬 체크가 뜬다.", "성공하면 빠져나오고 살인마는 5초 기절. 한 번만."),
     BORROWED_TIME(false, "빌린 시간", "Borrowed Time", Material.CLOCK,
-            "내가 구출해 준 동료는 10초 동안", "한 번 맞아도 쓰러지지 않는다."),
+            "내가 구출해 준 동료의 구출 보호(인내, 10% 빠르게)가", "10초 더 길어진다."),
     KINDRED(false, "동족 의식", "Kindred", Material.ENDER_EYE,
             "내가 갈고리에 걸리면 동료들이 서로의 위치를 보고,", "갈고리 근처의 살인마도 보인다."),
     PROVE_THYSELF(false, "스스로를 증명하라", "Prove Thyself", Material.REDSTONE,
@@ -48,7 +48,14 @@ enum Perk {
     SLOPPY_BUTCHER(true, "엉성한 도살자", "Sloppy Butcher", Material.REDSTONE_BLOCK,
             "맞은 생존자는 핏자국을 더 흘리고", "치료가 25% 느려진다 (다 나을 때까지)."),
     CORRUPT_INTERVENTION(true, "부패한 개입", "Corrupt Intervention", Material.CRYING_OBSIDIAN,
-            "시작할 때 살인마에게서 가장 먼 발전기 3개가", "120초 동안 막힌다.");
+            "시작할 때 살인마에게서 가장 먼 발전기 3개가", "120초 동안 막힌다."),
+    // 2차 추가 (순서가 아이콘 번호라 맨 뒤에 붙인다)
+    INNER_STRENGTH(false, "내면의 힘", "Inner Strength", Material.BONE,
+            "토템을 정화하면 다음에 로커에 들어갔을 때", "10초 뒤 한 단계 치료된다."),
+    HEX_RUIN(true, "저주: 폐허", "Hex: Ruin", Material.SKELETON_SKULL,
+            "아무도 고치지 않는 발전기는 저절로", "빠르게 되돌아간다. 저주 토템이 정화되면 사라진다."),
+    HEX_NOED(true, "저주: 피할 수 없는 죽음", "Hex: No One Escapes Death", Material.WITHER_SKELETON_SKULL,
+            "발전기가 다 고쳐지면 남은 일반 토템 하나가 저주 토템이 되고,", "모든 생존자가 노출(한 대에 쓰러짐)되고 살인마가 4% 빨라진다.");
 
     final boolean killer;
     final String name;
