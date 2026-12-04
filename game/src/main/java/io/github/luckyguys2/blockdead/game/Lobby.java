@@ -582,7 +582,11 @@ final class Lobby {
         }
         for (UUID id : inside) {
             Player p = Bukkit.getPlayer(id);
-            if (p == null || starter.busy(id) || watching.contains(id) || id.equals(killer)) {
+            if (p == null || starter.busy(id) || watching.contains(id)) {
+                continue;
+            }
+            Music.play(p, "music.lobby", 0.55f, false);
+            if (id.equals(killer)) {
                 continue;
             }
             if (onAltar(p)) {
@@ -595,7 +599,7 @@ final class Lobby {
             if (p.getFoodLevel() < 20) {
                 p.setFoodLevel(20);
             }
-            Music.play(p, "music.lobby", 0.55f, false);
+
         }
         if (board != null && Bukkit.getCurrentTick() > boardUntil) {
             board.remove();
