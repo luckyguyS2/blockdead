@@ -386,6 +386,26 @@ public final class BlockDeadGame implements GameModule, Listener {
                 }
             }
             case "testbot" -> testBot(sender);
+            case "testbots" -> {
+                // 진단 (콘솔): 살인마 없이 생존자 봇 2명으로 시작해 3초 뒤 상태를 적고 끝낸다
+                if (!sender.hasPermission(ADMIN) || match != null) {
+                    return true;
+                }
+                // testbot 이 2초 뒤 청크 티켓을 지우므로 그 뒤에 시작한다
+                context.runLater(() -> {
+                    start(sender, new String[] {"start", "rustyard", "bots", "2"});
+                    Match running = match;
+                    if (running != null) {
+                        context.runLater(running::logBots, 60L);
+                        context.runLater(() -> {
+                            running.logBots();
+                            if (match == running) {
+                                running.stop("봇 테스트 끝");
+                            }
+                        }, 400L);
+                    }
+                }, 80L);
+            }
             case "testerror", "arena", "start", "stop", "check" -> {
                 if (!sender.hasPermission(ADMIN)) {
                     say(sender, "OP 만 사용할 수 있습니다.", NamedTextColor.RED);
@@ -473,7 +493,7 @@ public final class BlockDeadGame implements GameModule, Listener {
             return;
         }
         if (args.length < 2) {
-            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test|bot|killer]", NamedTextColor.GRAY);
+            say(sender, "사용법: /bd start 맵이름 [살인마닉네임|test|bot|killer|bots 봇수]", NamedTextColor.GRAY);
             return;
         }
         Arena arena = arenas.get(args[1]);
@@ -498,6 +518,29 @@ public final class BlockDeadGame implements GameModule, Listener {
             }
         }
         String option = args.length > 2 ? args[2] : null;
+        if ("bots".equalsIgnoreCase(option)) {
+            // 혼자 살인마: 내가 살인마, 생존자는 봇 (기본 3명, 최대 4명)
+            int count = 3;
+            if (args.length > 3) {
+                try {
+                    count = Math.max(1, Math.min(4, Integer.parseInt(args[3])));
+                } catch (NumberFormatException ignored) {
+                    // 기본값
+                }
+            }
+            Player killer = sender instanceof Player player ? player : null;
+            Match created = new Match(context, settings, arena, List.of(), killer, this::ended, hudLeft, count);
+            match = created;
+            queue.clear();
+            try {
+                created.begin();
+            } catch (RuntimeException error) {
+                created.stop("시작 중 오류");
+                throw error;
+            }
+            say(sender, "생존자 봇 " + count + "명과 경기를 시작합니다. /bd stop 으로 끝냅니다.", NamedTextColor.GRAY);
+            return;
+        }
         boolean withBot = "bot".equalsIgnoreCase(option);
         boolean test = withBot || "test".equalsIgnoreCase(option);
         boolean killerPractice = "killer".equalsIgnoreCase(option);
@@ -1067,6 +1110,7 @@ public final class BlockDeadGame implements GameModule, Listener {
                 options.add("test");
                 options.add("bot");
                 options.add("killer");
+                options.add("bots");
                 Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
             }
         }

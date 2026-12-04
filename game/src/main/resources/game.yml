@@ -11,7 +11,7 @@ generator:
 survivor:
   heal-seconds: 16    # 치료, 빈사에서 일으키기
   bleed-seconds: 240  # 빈사 상태로 버틸 수 있는 시간
-  wiggle-presses: 25  # 업혔을 때 웅크리기를 이만큼 눌러 탈출
+  wiggle-presses: 35  # 업혔을 때 웅크리기를 이만큼 눌러 탈출
   third-person: true  # false 면 생존자도 F5 3인칭 막기 (살인마는 항상 막음)
 
 hook:
