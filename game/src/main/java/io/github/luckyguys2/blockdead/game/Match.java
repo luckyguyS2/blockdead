@@ -2045,7 +2045,19 @@ final class Match {
                 NamedTextColor.GRAY));
     }
 
-    /** 연습 살인마 몸. 가면과 작업복, 식칼과 전기톱. */
+    /** Paper 의 '평화로움에서도 사라지지 않기'를 켠다. 성공하면 true. */
+    static boolean keepInPeaceful(org.bukkit.entity.Entity e) {
+        try {
+            Class<?> tri = Class.forName("net.kyori.adventure.util.TriState");
+            Object no = tri.getField("FALSE").get(null);
+            e.getClass().getMethod("setDespawnInPeacefulOverride", tri).invoke(e, no);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            return false;
+        }
+    }
+
+    /** 연습 살인마 몸. 가면과 작업복, 전기톱. */
     static org.bukkit.entity.Husk spawnBot(World world, Location at, double scale) {
         return world.spawn(at, org.bukkit.entity.Husk.class, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, h -> {
             h.setAdult();

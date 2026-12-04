@@ -567,7 +567,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         return null;
     }
 
-    /** 시험 서버용: 맵 월드에 봇을 만들어 2초 뒤에도 살아 있는지 알려 준다. */
+    /** 시험 서버용: 봇이 왜 사라지는지 몇 가지 방법으로 만들어 보고 결과를 남긴다. */
     private void testBot(CommandSender sender) {
         if (!sender.hasPermission(ADMIN)) {
             return;
@@ -578,20 +578,32 @@ public final class BlockDeadGame implements GameModule, Listener {
             say(sender, "봇 시험: 맵이 없습니다", NamedTextColor.RED);
             return;
         }
+        Location at = arena.location(Arena.Kind.KILLER);
         org.bukkit.Difficulty before = world.getDifficulty();
-        if (before == org.bukkit.Difficulty.PEACEFUL) {
-            world.setDifficulty(org.bukkit.Difficulty.EASY);
-        }
-        org.bukkit.entity.Husk husk = Match.spawnBot(world, arena.location(Arena.Kind.KILLER), settings.killerScale());
-        say(sender, "봇 시험: 만듦 valid=" + husk.isValid() + " 난이도 " + before + " -> " + world.getDifficulty(),
-                NamedTextColor.WHITE);
-        context.runLater(() -> {
-            String line = "봇 시험 결과: 2초 뒤 valid=" + husk.isValid() + " dead=" + husk.isDead()
-                    + " 난이도=" + world.getDifficulty();
-            context.plugin().getLogger().info(line);
-            husk.remove();
-            world.setDifficulty(before);
-        }, 40);
+        List<String> lines = new ArrayList<>();
+        java.util.function.BiConsumer<String, org.bukkit.entity.Entity> watch = (name, e) -> {
+            lines.add(name + " 바로 valid=" + e.isValid());
+            context.runLater(() -> {
+                context.plugin().getLogger().info("봇 시험 " + name + ": 2초 뒤 valid=" + e.isValid() + " dead=" + e.isDead()
+                        + " 난이도=" + e.getWorld().getDifficulty());
+                e.remove();
+            }, 40);
+        };
+        // A: 평화로움 그대로, 평화로움에서도 안 사라지게 (Paper 기능, 있으면)
+        org.bukkit.entity.Husk a = Match.spawnBot(world, at, settings.killerScale());
+        lines.add("A peaceful-override=" + Match.keepInPeaceful(a));
+        watch.accept("A(평화로움+유지)", a);
+        // B: 쉬움으로 바꾸고
+        world.setDifficulty(org.bukkit.Difficulty.EASY);
+        watch.accept("B(쉬움)", Match.spawnBot(world, at.clone().add(2, 0, 0), settings.killerScale()));
+        // C: 기본 월드
+        org.bukkit.World main = Bukkit.getWorlds().getFirst();
+        watch.accept("C(기본월드 " + main.getDifficulty() + ")",
+                Match.spawnBot(main, main.getSpawnLocation(), settings.killerScale()));
+        // D: 일반 좀비 (꾸미지 않은)
+        watch.accept("D(맨 좀비)", world.spawn(at.clone().add(-2, 0, 0), org.bukkit.entity.Zombie.class));
+        lines.forEach(l -> context.plugin().getLogger().info("봇 시험 " + l));
+        context.runLater(() -> world.setDifficulty(before), 60);
     }
 
     /** /bd music 곡: 혼자서도 곡을 들어 볼 수 있게. */
