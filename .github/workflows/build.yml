@@ -21,6 +21,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.2.1"
+      - name: 리소스팩 검사
+        run: python3 tools/check_pack.py
       - run: gradle build --no-daemon --stacktrace
       - name: 결과물 모으기
         run: |

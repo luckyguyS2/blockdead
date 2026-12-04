@@ -93,7 +93,7 @@ def elements(spin):
     for z1, z2 in ((-15, -2), (-2, 10)):
         parts.append(chain([7, 4.6, z1], [9, 5.4, z2], spin))
         parts.append(chain([7, 0.6, z1], [9, 1.4, z2], spin))
-    parts.append(chain([7, 0.6, -16.4], [9, 5.4, -15], spin))
+    parts.append(chain([7, 0.6, -16], [9, 5.4, -15], spin))
     return parts
 
 
