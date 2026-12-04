@@ -391,17 +391,20 @@ public final class BlockDeadGame implements GameModule, Listener {
                 if (!sender.hasPermission(ADMIN) || match != null) {
                     return true;
                 }
-                start(sender, new String[] {"start", "rustyard", "bots", "2"});
-                Match running = match;
-                if (running != null) {
-                    context.runLater(running::logBots, 60L);
-                    context.runLater(() -> {
-                        running.logBots();
-                        if (match == running) {
-                            running.stop("봇 테스트 끝");
-                        }
-                    }, 400L);
-                }
+                // testbot 이 2초 뒤 청크 티켓을 지우므로 그 뒤에 시작한다
+                context.runLater(() -> {
+                    start(sender, new String[] {"start", "rustyard", "bots", "2"});
+                    Match running = match;
+                    if (running != null) {
+                        context.runLater(running::logBots, 60L);
+                        context.runLater(() -> {
+                            running.logBots();
+                            if (match == running) {
+                                running.stop("봇 테스트 끝");
+                            }
+                        }, 400L);
+                    }
+                }, 80L);
             }
             case "testerror", "arena", "start", "stop", "check" -> {
                 if (!sender.hasPermission(ADMIN)) {

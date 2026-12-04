@@ -47,7 +47,7 @@ run() {  # $1: 이름, 나머지: 콘솔 명령
 }
 
 run first "bd arena build rustyard confirm 20261204"
-WAIT=24 run second "bd arena build rustyard confirm 20261204" "bd lobby build" "bd testbot" "bd testbots"
+WAIT=28 run second "bd arena build rustyard confirm 20261204" "bd lobby build" "bd testbot" "bd testbots"
 
 for f in run-first.log run-second.log; do
   echo "===== $f (BlockDead, 오류) ====="
