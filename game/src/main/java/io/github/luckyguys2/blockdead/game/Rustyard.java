@@ -1309,7 +1309,8 @@ final class Rustyard {
         }
         List<int[]> fixed = new ArrayList<>();
         for (Point p : points) {
-            if (p.kind() == Arena.Kind.HOOK) {
+            // 지하실 갈고리는 땅 위를 덮지 않으므로 넓게 퍼뜨리는 계산에서 뺀다
+            if (p.kind() == Arena.Kind.HOOK && p.y() >= FLOOR) {
                 fixed.add(new int[] {p.x(), p.z()});
             }
         }
