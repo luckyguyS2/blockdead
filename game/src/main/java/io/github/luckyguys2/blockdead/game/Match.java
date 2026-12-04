@@ -2438,6 +2438,9 @@ final class Match {
         int nextWiggle;
         int hasteUntil;
         int nextSwing;
+        int steps;
+        boolean lastTeleport;
+        String lastPoint = "";
     }
 
     private static final double BOT_CRAWL = 0.05;
@@ -2711,7 +2714,9 @@ final class Match {
             Location next = at.clone().add(dx / flat * move, dy * Math.min(1, move / flat), dz / flat * move);
             next.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
             next.setPitch(0);
-            b.body.teleport(next);
+            b.lastTeleport = b.body.teleport(next);
+            b.steps++;
+            b.lastPoint = point.getBlockX() + "," + point.getBlockY() + "," + point.getBlockZ() + " pathAt=" + b.pathAt;
             return;
         }
     }
@@ -2815,7 +2820,8 @@ final class Match {
                 Location at = v.bot.body == null ? null : v.bot.body.getLocation();
                 ctx.plugin().getLogger().info("[BD] 봇 테스트 " + v.name + " " + v.state + " 위치=" + (at == null ? "없음"
                         : at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ()) + " 발전기=" + v.bot.repairGen
-                        + " 길=" + v.bot.path.size());
+                        + " 길=" + v.bot.path.size() + " 걸음=" + v.bot.steps + " 순간이동=" + v.bot.lastTeleport
+                        + " 다음점=" + v.bot.lastPoint + " valid=" + (v.bot.body != null && v.bot.body.isValid()));
             }
         }
         for (Spot g : gens) {
