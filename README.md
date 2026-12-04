@@ -111,3 +111,10 @@ Releases 에 `blockdead-pack.zip` 이 함께 올라가고, 접속하면 자동�
 | `make_skillcheck.py` | 원형 스킬 체크 글꼴 |
 | `make_sounds.py` | 엔진, 완료, 부수기, 스킬 체크 소리 |
 | `preview_model.py` | 모델 미리보기 그림 |
+
+## 맵: 녹슨 정비소
+
+- `/bd arena build rustyard` : 맵 전용 월드 `bd_maps` 에 144x128칸 맵을 짓고 위치를 자동 등록 (약 5초). 다시 하면 구역이 새로 섞임
+- `/bd arena tp rustyard` : 그 맵으로 이동
+- 안개: 플러그인이 기본 월드의 datapacks 폴더에 데이터팩을 깔아요. **서버를 한 번 재시작**하면 안개가 생겨요
+- 지은 뒤 `plugins/BlockDead/maps/` 에 위에서 본 그림이 저장돼요
