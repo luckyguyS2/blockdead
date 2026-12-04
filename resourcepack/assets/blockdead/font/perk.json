@@ -1,0 +1,463 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/sprint_burst.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/sprint_burst.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/sprint_burst.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/self_care.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/self_care.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/self_care.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/iron_will.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/iron_will.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/iron_will.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/decisive_strike.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/decisive_strike.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/decisive_strike.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/borrowed_time.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/borrowed_time.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/borrowed_time.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/kindred.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/kindred.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/kindred.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/prove_thyself.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/prove_thyself.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/prove_thyself.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/adrenaline.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/adrenaline.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/adrenaline.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/bbq.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/bbq.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/bbq.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/pop.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/pop.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/pop.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/unnerving.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/unnerving.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/unnerving.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/nurses_calling.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/nurses_calling.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/nurses_calling.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/brutal_strength.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/brutal_strength.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/brutal_strength.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/enduring.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/enduring.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/enduring.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/sloppy_butcher.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/sloppy_butcher.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/sloppy_butcher.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/corrupt_intervention.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/corrupt_intervention.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/corrupt_intervention.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/top/empty.png",
+   "ascent": 41,
+   "height": 64,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/mid/empty.png",
+   "ascent": 25,
+   "height": 48,
+   "chars": [
+    ""
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "blockdead:font/perk/bottom/empty.png",
+   "ascent": 9,
+   "height": 32,
+   "chars": [
+    ""
+   ]
+  }
+ ]
+}
