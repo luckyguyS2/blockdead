@@ -360,6 +360,7 @@ final class Lobby {
             p.leaveVehicle();
         }
         p.getInventory().clear();
+        p.getInventory().setItem(8, PerkMenu.book());
         p.setGameMode(GameMode.ADVENTURE);
         p.setFoodLevel(20);
         p.setSaturation(20);
@@ -367,7 +368,7 @@ final class Lobby {
         p.teleport(spawn());
         p.showBossBar(bar);
         p.showTitle(Title.title(text("모닥불", NamedTextColor.GOLD),
-                text("통나무에 앉으면 생존자, 북쪽 제단에 서면 살인마", NamedTextColor.GRAY),
+                text("통나무에 앉으면 생존자, 북쪽 제단에 서면 살인마 · 준비물(책)로 퍼크 고르기", NamedTextColor.GRAY),
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofMillis(600))));
         if (starter.matchRunning()) {
             p.sendMessage(text("[BD] 경기가 진행 중입니다. 남쪽 쓰러진 나무를 우클릭하면 관전할 수 있습니다.",
@@ -599,6 +600,9 @@ final class Lobby {
             }
             if (p.getFoodLevel() < 20) {
                 p.setFoodLevel(20);
+            }
+            if (!PerkMenu.isBook(p.getInventory().getItem(8))) {
+                p.getInventory().setItem(8, PerkMenu.book());
             }
 
         }

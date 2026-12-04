@@ -154,6 +154,7 @@ public final class BlockDeadGame implements GameModule, Listener {
         }
         pack.load(game.getBoolean("resource-pack.enabled", true), game.getBoolean("resource-pack.required", false));
         lobby.load(Lobby.Config.from(game));
+        Perk.load(context.dataFolder());
     }
 
     private YamlConfiguration loadYaml(String name) throws IOException, InvalidConfigurationException {
@@ -231,6 +232,16 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
+        // 로비의 준비물(책): 퍼크 고르기
+        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND
+                && (event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_AIR
+                || event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK)
+                && lobby.inside(event.getPlayer().getUniqueId()) && PerkMenu.isBook(event.getItem())
+                && (match == null || !match.involves(event.getPlayer().getUniqueId()))) {
+            event.setCancelled(true);
+            event.getPlayer().openInventory(new PerkMenu(event.getPlayer()).getInventory());
+            return;
+        }
         if (event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND
                 && event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
                 && lobby.onClick(event.getPlayer(), event.getClickedBlock())) {
@@ -266,7 +277,7 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        if (match != null && match.involves(event.getPlayer().getUniqueId())) {
+        if ((match != null && match.involves(event.getPlayer().getUniqueId())) || lobby.inside(event.getPlayer().getUniqueId())) {
             event.setCancelled(true);
         }
     }
@@ -280,7 +291,22 @@ public final class BlockDeadGame implements GameModule, Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (match != null && match.involves(event.getWhoClicked().getUniqueId())) {
+        if (event.getInventory().getHolder() instanceof PerkMenu menu) {
+            event.setCancelled(true);
+            if (event.getRawSlot() >= 0 && event.getRawSlot() < event.getInventory().getSize()) {
+                menu.click(event.getRawSlot());
+            }
+            return;
+        }
+        UUID id = event.getWhoClicked().getUniqueId();
+        if ((match != null && match.involves(id)) || lobby.inside(id)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof PerkMenu) {
             event.setCancelled(true);
         }
     }

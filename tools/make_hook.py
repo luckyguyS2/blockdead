@@ -138,3 +138,19 @@ if __name__ == "__main__":
     write("hook_broken", hook_parts(broken=True), tex)
     write("entity_legs", entity_legs(), {"leg": "entity_leg", "blood": "hook_blood"})
     print("ok")
+
+
+def aura():
+    """오라: 사람 몸 안에 숨는 작은 사람 모양. 빛나는 테두리만 벽 너머로 보인다."""
+    img = np.zeros((16, 16, 3)) + 30
+    save("aura", img)
+    parts = [
+        box([5, 0, 6], [11, 13, 10], "a"),     # 다리
+        box([4.5, 13, 6], [11.5, 23, 10], "a"),  # 몸
+        box([5, 23, 5], [11, 28.5, 11], "a"),  # 머리
+    ]
+    write("aura", parts, {"a": "aura"})
+
+
+if __name__ == "__main__":
+    aura()
